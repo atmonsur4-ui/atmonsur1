@@ -1,12 +1,13 @@
 import postgres from 'postgres'
 import { readFileSync } from 'node:fs'
+import { PLACEHOLDER_KOBO } from './pricing.ts'
 
 if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL (see .env.example)')
 
 export const sql = postgres(process.env.DATABASE_URL, { max: 5, onnotice: () => {} }) // hide "already exists, skipping" notices from migrate()
 
-// Atmonsur's product range, loaded as HIDDEN drafts: prices aren't known yet, so each starts at a ₦1 placeholder and
-// stays off the shop until the owner sets real details in admin and ticks "Show on the website".
+// Atmonsur's product range. Prices aren't known yet, so each starts at the ₦1 placeholder (PLACEHOLDER_KOBO): it's
+// listed in the shop as "price coming soon" and can't be ordered until the owner sets real prices in admin.
 // Photos are the owner's, shipped in public/products/<photo>.jpg.
 type Item = [category: string, name: string, art: string, color: string, pack?: string, photo?: string]
 const B = 'Beverages', D = 'Dairy & NDC Products', N = 'Noodles & Grains', F = 'Food & Cooking', C = 'Cleaning'
@@ -94,7 +95,7 @@ async function applyRenames() {
 }
 
 const draft = ([category, name, art_kind, color, pack]: Item, i: number) => ({
-  name, category, pack: pack ?? 'Set pack size', price_kobo: 100, bulk_price_kobo: 100, bulk_min_qty: 5, art_kind, color, active: false, sort: i + 1,
+  name, category, pack: pack ?? 'Set pack size', price_kobo: PLACEHOLDER_KOBO, bulk_price_kobo: PLACEHOLDER_KOBO, bulk_min_qty: 5, art_kind, color, active: true, sort: i + 1,
 })
 
 /**
@@ -152,10 +153,20 @@ export async function migrate() {
       { id: 'lagos', name: 'Delivery elsewhere in Lagos', fee_kobo: 400000, needs_address: true, sort: 3 },
       { id: 'outside-lagos', name: 'Delivery outside Lagos', fee_kobo: 800000, needs_address: true, sort: 4 },
     ])}`
-    console.log('Database was empty: added categories, the product range (hidden until priced) and delivery options')
+    console.log('Database was empty: added categories, the product range (listed as price coming soon until priced) and delivery options')
   }
   await applyRenames()
   await addRange()
+  await showUnpriced()
+}
+
+/** Once per database: lists the products that were hidden drafts (never priced) in the shop as "price coming soon". */
+async function showUnpriced() {
+  if ((await sql`select 1 from app_settings where key = 'show_unpriced_v1'`).length) return
+  await sql.begin(async tx => {
+    await tx`update products set active = true where not active and price_kobo <= ${PLACEHOLDER_KOBO}`
+    await tx`insert into app_settings (key, value) values ('show_unpriced_v1', ${new Date().toISOString()}) on conflict do nothing`
+  })
 }
 
 export type OrderRow = {

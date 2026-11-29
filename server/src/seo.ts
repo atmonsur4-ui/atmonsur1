@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { sql } from './db.ts'
 import { productPath } from './slug.ts'
+import { hasPrice } from './pricing.ts'
 
 export const site = () => (process.env.SITE_URL ?? 'http://localhost:3000').replace(/\/+$/, '')
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -40,13 +41,14 @@ export async function productPage(id: number) {
   const path = productPath(p)
   const image = p.image_url?.startsWith('/') ? site() + p.image_url : p.image_url ?? undefined // uploaded photos are site-relative
   const description = p.description?.replace(/\s+/g, ' ').trim().slice(0, 300) // previews show one line
-    || `${p.name}, ${p.pack}. ${naira(p.price_kobo)} per pack, or ${naira(p.bulk_price_kobo)} each from ${p.bulk_min_qty} packs. Order online from Atmonsur in Epe, Lagos.`
+    || (hasPrice(p) ? `${p.name}, ${p.pack}. ${naira(p.price_kobo)} per pack, or ${naira(p.bulk_price_kobo)} each from ${p.bulk_min_qty} packs. Order online from Atmonsur in Epe, Lagos.`
+      : `${p.name}, ${p.pack}. Price coming soon at Atmonsur in Epe, Lagos.`)
   return pageHtml({
     title: `${p.name} (${p.pack}) | Atmonsur Store`, description, path, image,
     jsonLd: {
       '@context': 'https://schema.org', '@type': 'Product', name: p.name, sku: String(p.id), category: p.category, description,
       ...(image ? { image } : {}),
-      offers: { '@type': 'Offer', url: site() + path, priceCurrency: 'NGN', price: (p.price_kobo / 100).toFixed(2), availability: 'https://schema.org/InStock' },
+      ...(hasPrice(p) ? { offers: { '@type': 'Offer', url: site() + path, priceCurrency: 'NGN', price: (p.price_kobo / 100).toFixed(2), availability: 'https://schema.org/InStock' } } : {}),
     },
   })
 }

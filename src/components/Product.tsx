@@ -4,6 +4,7 @@ import { formatKobo, type Product, type Zone } from '../lib/api'
 import { useStore } from '../lib/store'
 import { Link } from '../lib/router'
 import { productPath } from '../../server/src/slug.ts'
+import { hasPrice } from '../../server/src/pricing.ts'
 
 export function ProductImage({ product, className }: { product: Product; className?: string }) {
   return product.image_url
@@ -23,6 +24,7 @@ export function FavouriteButton({ product: p, className = '' }: { product: Produ
 export function ProductCard({ product: p }: { product: Product }) {
   const { add } = useStore()
   const hasBulk = p.bulk_price_kobo < p.price_kobo
+  const priced = hasPrice(p)
   return <article className="product-card">
     <div className="product-media-wrap">
       {p.badge && <span className="badge">{p.badge}</span>}
@@ -33,10 +35,12 @@ export function ProductCard({ product: p }: { product: Product }) {
       <span className="product-category">{p.category}</span>
       <h3><Link to={productPath(p)} className="product-link">{p.name}</Link></h3>
       <p className="product-pack">{p.pack}</p>
-      <p className="product-price"><b>{formatKobo(p.price_kobo)}</b><span>per pack</span></p>
-      {hasBulk && <p className="product-bulk">Bulk price <b>{formatKobo(p.bulk_price_kobo)}</b> each from {p.bulk_min_qty}</p>}
+      {priced ? <p className="product-price"><b>{formatKobo(p.price_kobo)}</b><span>per pack</span></p>
+        : <p className="product-price"><b className="on-request">Price coming soon</b></p>}
+      {priced && hasBulk && <p className="product-bulk">Bulk price <b>{formatKobo(p.bulk_price_kobo)}</b> each from {p.bulk_min_qty}</p>}
     </div>
-    <button className="add-btn" onClick={() => add(p)} aria-label={`Add ${p.name} to cart`}><Icon name="cart" size={17} /> Add to cart</button>
+    {priced ? <button className="add-btn" onClick={() => add(p)} aria-label={`Add ${p.name} to cart`}><Icon name="cart" size={17} /> Add to cart</button>
+      : <button className="add-btn" disabled>Not yet available</button>}
   </article>
 }
 

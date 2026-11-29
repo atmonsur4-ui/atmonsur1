@@ -4,7 +4,7 @@ import { DeliveryOptions, FavouriteButton, ProductCard, ProductImage } from '../
 import { CONTACT, formatKobo } from '../lib/api'
 import { Link, navigate, useLocation } from '../lib/router'
 import { useStore } from '../lib/store'
-import { lineTotal, unitPrice } from '../../server/src/pricing.ts'
+import { hasPrice, lineTotal, unitPrice } from '../../server/src/pricing.ts'
 import { productIdFromPath, productPath } from '../../server/src/slug.ts'
 import { CatalogueStatus } from './Home'
 
@@ -54,6 +54,7 @@ export function ProductPage() {
           <div className="title-row"><h1>{p.name}</h1><FavouriteButton product={p} className="fav-lg" /></div>
           <p className="pack">{p.pack}</p>
 
+          {!hasPrice(p) ? <div className="price-on-request"><p><b>Price coming soon</b><br />This product will be available to order shortly.</p></div> : <>
           <div className="price-tiers">
             <div className={qty < p.bulk_min_qty ? 'tier active' : 'tier'}><small>Retail</small><b>{formatKobo(p.price_kobo)}</b><span>per pack</span></div>
             <div className={qty >= p.bulk_min_qty ? 'tier active' : 'tier'}><small>Bulk price{savingPct > 0 ? ` · save ${savingPct}%` : ''}</small><b>{formatKobo(p.bulk_price_kobo)}</b><span>each from {p.bulk_min_qty} packs</span></div>
@@ -71,11 +72,12 @@ export function ProductPage() {
             {qty >= p.bulk_min_qty ? `Bulk price applied: ${formatKobo(unit)} each.` : `Add ${p.bulk_min_qty - qty} more to pay ${formatKobo(p.bulk_price_kobo)} each.`}
           </p>
           <div role="status" aria-live="polite">{added && <p className="form-success">Added to your cart. <button className="underline font-bold" onClick={() => setCartOpen(true)}>View cart</button></p>}</div>
+          </>}
 
           {p.description && <div className="product-description">{p.description.split(/\n{2,}/).map((para, i) => <p key={i}>{para}</p>)}</div>}
           <dl className="product-facts">
             <div><dt>Pack size</dt><dd>{p.pack}</dd></div>
-            <div><dt>Bulk price from</dt><dd>{p.bulk_min_qty}</dd></div>
+            {hasPrice(p) && <div><dt>Bulk price from</dt><dd>{p.bulk_min_qty}</dd></div>}
             <div><dt>Pallet or truck orders</dt><dd><Link className="underline" to="/wholesale#quote">Request a quote</Link></dd></div>
           </dl>
           <h2 className="detail-h">Delivery options</h2>

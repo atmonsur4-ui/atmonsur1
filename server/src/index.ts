@@ -9,7 +9,7 @@ import { productIdFromPath } from './slug.ts'
 import { migrate, sql, type PricedRow } from './db.ts'
 import { getOrder, notifyNewOrder, settleOrder, type PalmPayOrder } from './orders.ts'
 import { notifyOwner } from './notify.ts'
-import { lineTotal, unitPrice } from './pricing.ts'
+import { PLACEHOLDER_KOBO, lineTotal, unitPrice } from './pricing.ts'
 import { parseCheckout, parseEnquiry, parseQuote, REFERENCE } from './validate.ts'
 import { newReference, notificationValid, palmpay, palmpayConfigured } from './palmpay.ts'
 import { admin } from './admin.ts'
@@ -52,7 +52,7 @@ app.post('/api/checkout', rateLimit(10), async c => {
   if (!parsed.ok) return c.json({ error: parsed.error }, 400)
   const { items, customer } = parsed.value
 
-  const products = await sql<PricedRow[]>`select id, name, pack, price_kobo, bulk_price_kobo, bulk_min_qty from products where active and id in ${sql(items.map(i => i.product_id))}`
+  const products = await sql<PricedRow[]>`select id, name, pack, price_kobo, bulk_price_kobo, bulk_min_qty from products where active and price_kobo > ${PLACEHOLDER_KOBO} and id in ${sql(items.map(i => i.product_id))}`
   const [zone] = await sql`select * from delivery_zones where id = ${customer.zone} and active`
   if (!zone) return c.json({ error: 'Please choose a valid delivery option.' }, 400)
   if (zone.needs_address && (customer.address.length < 5 || !customer.city)) return c.json({ error: 'Please enter your delivery address and city.' }, 400)

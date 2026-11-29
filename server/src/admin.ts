@@ -7,6 +7,7 @@ import { csrf } from 'hono/csrf'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { sql } from './db.ts'
 import { naira } from './notify.ts'
+import { PLACEHOLDER_KOBO } from './pricing.ts'
 import { getOrder } from './orders.ts'
 import { clientIp, overLimit } from './rateLimit.ts'
 import { imageType, MAX_IMAGE_BYTES, ownImage, parseCategoryForm, parseProductForm, parseZoneForm, UPLOADED_IMAGE } from './validate.ts'
@@ -165,13 +166,13 @@ admin.get('/', async c => {
       count(*) filter (where payment_method = 'transfer' and status = 'pending' and fulfilment <> 'cancelled')::int as awaiting_orders
     from orders`
   const [{ enquiries }] = await sql`select count(*)::int as enquiries from enquiries where not handled`
-  const [{ products, drafts }] = await sql`select count(*) filter (where active)::int as products, count(*) filter (where not active)::int as drafts from products`
+  const [{ products, drafts }] = await sql`select count(*) filter (where active)::int as products, count(*) filter (where active and price_kobo <= ${PLACEHOLDER_KOBO})::int as drafts from products`
   const recent = await sql`select * from orders where (status = 'paid' or (payment_method = 'transfer' and status = 'pending'))
     and fulfilment in ('new', 'dispatched') order by created_at desc limit 8`
   const stat = (href: string, label: string, value: string, sub: string, alert = false) =>
     html`<a class="stat ${alert ? 'alert' : ''}" href="${href}"><small>${label}</small><b>${value}</b><span>${sub}</span></a>`
   return c.html(page('Dashboard', html`
-    ${drafts > 0 ? html`<p class="notice" style="background:#fff4e5;color:#7a4b00"><b>${drafts} product${drafts === 1 ? '' : 's'} hidden from the shop.</b> Open each in <a href="/admin/products">Products</a>, set the pack size, prices and a photo, then tick <i>Show on the website</i>.</p>` : ''}
+    ${drafts > 0 ? html`<p class="notice" style="background:#fff4e5;color:#7a4b00"><b>${drafts} product${drafts === 1 ? '' : 's'} without a price.</b> They show in the shop as "Price coming soon" and can't be ordered. Open each in <a href="/admin/products">Products</a> and set the pack size and prices.</p>` : ''}
     <div class="stats">
       ${stat('/admin/orders', 'To fulfil', String(s.to_fulfil), s.to_fulfil === 1 ? 'new order waiting' : 'new orders waiting', s.to_fulfil > 0)}
       ${stat('/admin/orders?status=all', 'On the way', String(s.on_the_way), 'dispatched, not yet delivered')}

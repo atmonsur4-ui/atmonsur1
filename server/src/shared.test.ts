@@ -157,3 +157,9 @@ test('saved addresses: delivery needs a street and town, pickup does not', async
   assert.ok(pickup.ok)
   assert.equal(pickup.value.address, null) // pickup stores no street address
 })
+
+test('products still at the ₦1 placeholder have no price', async () => {
+  const { hasPrice } = await import('./pricing.ts')
+  assert.equal(hasPrice({ price_kobo: 100 }), false)
+  assert.equal(hasPrice({ price_kobo: 101 }), true)
+})

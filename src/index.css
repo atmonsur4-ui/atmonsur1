@@ -232,3 +232,8 @@ a.overview-link:hover{border-color:var(--navy)}
   .category-text b{font-size:15px}.category-text small{font-size:12px}.category-meta{font-size:12px;margin-top:8px;padding-top:8px}
   .cat-photo{border-radius:10px}.cat-photo img{padding:5px}.category-visual .product-art{width:96px!important;height:88px!important;bottom:12px}
 }
+/* Products without a price yet: listed, but can't be ordered until priced in admin */
+.product-price .on-request{font-size:15px;color:var(--orange-ink)}
+.add-btn:disabled{background:#e9edf2;color:#5b6879;cursor:not-allowed}
+.price-on-request{margin:18px 0;padding:18px;border-radius:14px;background:#fff7ec;border:1px solid #fde3c2}
+.price-on-request p{margin:0;line-height:1.5}

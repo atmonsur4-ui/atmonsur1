@@ -6,6 +6,7 @@ import { ProductCard, WholesaleStrip } from '../components/Product'
 import { formatKobo } from '../lib/api'
 import { Link, navigate } from '../lib/router'
 import { useStore } from '../lib/store'
+import { hasPrice } from '../../server/src/pricing.ts'
 
 export function CatalogueStatus() {
   const { catalogue, catalogueError, retry } = useStore()
@@ -18,10 +19,11 @@ export function CatalogueStatus() {
 export function Home() {
   const { catalogue } = useStore()
   const products = catalogue?.products ?? []
+  const priced = products.filter(hasPrice) // unpriced products are listed but left out of prices and best sellers
   // Savings example built from the live price list: each product bought at its bulk minimum.
-  const retail = products.reduce((s, p) => s + p.price_kobo * p.bulk_min_qty, 0)
-  const bulk = products.reduce((s, p) => s + p.bulk_price_kobo * p.bulk_min_qty, 0)
-  const maxPct = products.length ? Math.floor(Math.max(...products.map(p => (1 - p.bulk_price_kobo / p.price_kobo) * 100))) : 0
+  const retail = priced.reduce((s, p) => s + p.price_kobo * p.bulk_min_qty, 0)
+  const bulk = priced.reduce((s, p) => s + p.bulk_price_kobo * p.bulk_min_qty, 0)
+  const maxPct = priced.length ? Math.floor(Math.max(...priced.map(p => (1 - p.bulk_price_kobo / p.price_kobo) * 100))) : 0
   const shopBulk = () => navigate('/wholesale')
   const online = catalogue?.payments === 'palmpay'
 
@@ -59,9 +61,9 @@ export function Home() {
       })}</div>}
     </section>
 
-    {products.length > 0 && <section className="section shell home-products" aria-labelledby="best-h">
+    {priced.length > 0 && <section className="section shell home-products" aria-labelledby="best-h">
       <div className="section-heading"><div><span className="kicker">Popular right now</span><h2 id="best-h">Best sellers</h2></div><Link className="text-link" to="/shop">Explore the store <Icon name="arrow" size={17} /></Link></div>
-      <div className="products-grid">{products.slice(0, 3).map(p => <ProductCard key={p.id} product={p} />)}</div>
+      <div className="products-grid">{priced.slice(0, 3).map(p => <ProductCard key={p.id} product={p} />)}</div>
     </section>}
 
     <section className="shell wholesale" id="offers" aria-labelledby="offers-h">
@@ -69,7 +71,7 @@ export function Home() {
         <p>Bulk prices apply automatically once you buy a product's minimum quantity. For pallets and trucks, request a wholesale quote.</p>
         <ul><li><span>01</span>Bulk prices from each product’s minimum (5 to 77 for drinks)</li><li><span>02</span>{online ? 'Pay online with PalmPay or bank transfer' : 'Pay by bank transfer, then we deliver'}</li><li><span>03</span>Delivery or free pickup from our Epe store</li></ul>
         <button className="button orange" onClick={shopBulk}>Bulk &amp; wholesale prices <Icon name="arrow" /></button></div>
-      {products.length > 0 && <div className="wholesale-card"><span className="mini-label">Your business saves</span>
+      {priced.length > 0 && <div className="wholesale-card"><span className="mini-label">Your business saves</span>
         <div><b>Up to {maxPct}%</b><span>with bulk prices</span></div>
         <div className="saving-line"><span>Retail total</span><s>{formatKobo(retail)}</s></div>
         <div className="saving-line strong"><span>Bulk total</span><b>{formatKobo(bulk)}</b></div>
