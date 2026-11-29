@@ -98,7 +98,7 @@ export function Wholesale() {
     <section className="section shell" aria-labelledby="how-h">
       <h2 id="how-h" className="sr-only">How we sell</h2>
       <ol className="how-steps">
-        <li><span>1</span><b>Rolls, cartons &amp; packs</b><p>We sell by the roll, carton or pack, not single sachets or pieces. Every price on this site is per roll, carton or pack.</p></li>
+        <li><span>1</span><b>Cartons &amp; packs</b><p>We sell by the carton or pack, not single sachets or pieces. Every price on this site is per carton or pack.</p></li>
         <li><span>2</span><b>Bulk buyer prices</b><p>Each product has a bulk price that applies automatically once you order its minimum quantity: from 5 up to 77 for drinks. No account or application needed.</p></li>
         <li><span>3</span><b>Wholesale by pallet or truck</b><p>For 1–3 pallets, a half truck or a full truck, request a quote below and our team will call you with prices and delivery details.</p></li>
       </ol>

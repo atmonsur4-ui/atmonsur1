@@ -19,7 +19,7 @@ export const legalPages = {
   '/terms': {
     title: 'Terms & conditions',
     sections: [
-      ['Prices', 'Prices are shown in naira and include the product only. We sell by the roll, carton or pack, not by single sachets or pieces. Bulk prices apply automatically when you order at least the minimum quantity shown for that product. Pallet and truck (wholesale) orders are priced by quotation. We may change prices at any time, but the price you pay is the one shown at checkout.'],
+      ['Prices', 'Prices are shown in naira and include the product only. We sell by the carton or pack, not by single sachets or pieces. Bulk prices apply automatically when you order at least the minimum quantity shown for that product. Pallet and truck (wholesale) orders are priced by quotation. We may change prices at any time, but the price you pay is the one shown at checkout.'],
       ['Delivery', 'Delivery fees are shown at checkout before you pay. Free pickup is available from our Epe store. After payment we contact you by phone to arrange delivery or pickup.'],
       ['Payment and confirmation', 'When paying online, your order is confirmed once PalmPay reports the payment as successful. When paying by bank transfer, your order is confirmed once the full amount arrives in our account; please use your order reference as the transfer description. Goods are delivered or released only after payment.'],
       ['Availability', 'If an item you paid for turns out to be unavailable, we will contact you to offer a replacement or refund that item.'],

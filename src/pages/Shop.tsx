@@ -1,5 +1,4 @@
 import { Icon } from '../components/Icon'
-import { ProductArt } from '../components/ProductArt'
 import { ProductCard, WholesaleStrip } from '../components/Product'
 import { CONTACT } from '../lib/api'
 import { Link, navigate, useLocation } from '../lib/router'
@@ -26,14 +25,9 @@ export function Shop() {
   }
 
   return <>
-    <section className="page-hero"><div className="shell">
-      <div><span className="kicker">The Atmonsur store</span><h1>Everyday essentials.<br /><em>Better value.</em></h1><p>Shop food, drinks and home-care products for your household or business.</p></div>
-      <div className="shop-hero-art"><ProductArt kind="bottle" color="#3796df" /><ProductArt kind="bag" color="#d87a2b" /><ProductArt kind="cleaner" color="#19956f" /></div>
-    </div></section>
-    <WholesaleStrip />
     <section className="section shell shop-page" aria-labelledby="shop-h">
       <div className="section-heading shop-heading">
-        <div><span className="kicker">Sold by the roll, carton or pack</span><h2 id="shop-h">{category === 'All' ? 'All products' : category}</h2>
+        <div><span className="kicker">Sold by the carton or pack</span><h1 id="shop-h">{category === 'All' ? 'All products' : category}</h1>
           <p className="shop-description" aria-live="polite">{q ? <>{visible.length} result{visible.length === 1 ? '' : 's'} for “{q}” <button className="text-link inline-flex" onClick={() => setFilter({ q: '' })}>Clear search</button></> : 'Clear pack sizes and prices, with wholesale rates built in.'}</p></div>
         <div className="filter-pills" role="group" aria-label="Filter by category">
           {['All', ...(catalogue?.categories.map(c => c.name) ?? [])].map(name =>
@@ -47,6 +41,7 @@ export function Shop() {
           ? <div className="empty">Our online price list is being updated. To order now, <a className="underline" href={CONTACT.phoneHref}>call {CONTACT.phone}</a> or <Link className="underline" to="/contact">send us a message</Link>.</div>
           : <div className="empty">No matching products found. Try another search or category, or <Link className="underline" to="/contact">ask us</Link>.</div>)}
     </section>
+    <WholesaleStrip />
     <section className="shop-help"><div className="shell">
       <div><span className="kicker light">Personal service</span><h2>Not sure what to order?</h2><p>Talk to our team about stock, pack sizes or bulk delivery arrangements.</p></div>
       <a className="button orange" href={`${CONTACT.whatsapp}?text=${encodeURIComponent('Hello Atmonsur, I need help with an order')}`} target="_blank" rel="noreferrer">Chat on WhatsApp <Icon name="arrow" /></a>
