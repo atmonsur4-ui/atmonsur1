@@ -5,30 +5,62 @@ if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL (see .env.examp
 
 export const sql = postgres(process.env.DATABASE_URL, { max: 5, onnotice: () => {} }) // hide "already exists, skipping" notices from migrate()
 
-// Atmonsur's product range, loaded as HIDDEN drafts: pack sizes and prices aren't known yet, so each starts at a
-// ₦1 placeholder and stays off the shop until the owner sets real details in admin and ticks "Show on the website".
-const RANGE: [string, string, string, string][] = [
-  // [category, product, illustration, colour]
-  ['Beverages', 'Fizzle Mineral Water', 'bottle', '#3796df'],
-  ['Beverages', 'American Cola', 'bottle', '#7a2e1c'],
-  ['Beverages', 'Pepsi', 'bottle', '#1d4fa3'],
-  ['Beverages', 'Coca-Cola', 'bottle', '#c8102e'],
-  ['Beverages', 'Bigi Products', 'bottle', '#e8590c'],
-  ['Dairy & NDC Products', 'Kivo Good Time Creamer', 'carton', '#f2a11a'],
-  ['Dairy & NDC Products', 'Kivo Garri Mix', 'bag', '#d8a23b'],
-  ['Dairy & NDC Products', 'Leya Non Dairy Milk', 'carton', '#2f7ec7'],
-  ['Dairy & NDC Products', 'Checkers Peanut', 'jar', '#f4b41b'],
-  ['Dairy & NDC Products', 'Creviva Products', 'carton', '#6b3e26'],
-  ['Cleaning', 'Hypo Bleach & Cleaner', 'cleaner', '#19956f'],
-  ['Noodles & Grains', 'Chikki Chicken Noodles', 'pack', '#ef5a25'],
-  ['Noodles & Grains', 'Long & Short Grain Rice', 'bag', '#c9b38a'],
-  ['Noodles & Grains', 'Original Garri Ijebu', 'bag', '#d87a2b'],
+// Atmonsur's product range, loaded as HIDDEN drafts: prices aren't known yet, so each starts at a ₦1 placeholder and
+// stays off the shop until the owner sets real details in admin and ticks "Show on the website".
+// Photos are the owner's, shipped in public/products/<photo>.jpg.
+type Item = [category: string, name: string, art: string, color: string, pack?: string, photo?: string]
+const B = 'Beverages', D = 'Dairy & NDC Products', N = 'Noodles & Grains', F = 'Food & Cooking', C = 'Cleaning'
+const RANGE: Item[] = [
+  [B, 'American Cola 60cl', 'bottle', '#7a2e1c', 'Pack · 12 × 60cl', 'american-cola-pack'],
+  [B, 'Pepsi 60cl', 'bottle', '#1d4fa3', 'Pack · 60cl bottles', 'pepsi'],
+  [B, '7up 60cl', 'bottle', '#1f9d55', 'Pack · 60cl bottles'],
+  [B, 'Planet Cocktail 60cl', 'bottle', '#e8590c', 'Pack · 60cl bottles'],
+  [B, 'Lipton Peach Ice Tea 45cl', 'bottle', '#f08c00', 'Pack · 12 × 45cl', 'lipton-peach'],
+  [B, 'Fearless Energy Drink 500ml', 'bottle', '#2b2b2b', 'Pack · 500ml bottles', 'fearless'],
+  [B, 'Fearless Energy Drink 350ml', 'bottle', '#2b2b2b', 'Pack · 350ml bottles', 'fearless'],
+  [B, 'Reaktor Dark Power Energy Drink 50cl', 'bottle', '#c92a2a', 'Pack · 50cl bottles', 'reaktor'],
+  [B, 'Supa Komando Energy Drink 50cl', 'bottle', '#5c940d', 'Pack · 50cl bottles'],
+  [B, 'Supa Komando Energy Drink 30cl', 'bottle', '#5c940d', 'Pack · 30cl bottles'],
+  [B, 'Fizzle Mineral Water', 'bottle', '#3796df'],
+  [B, 'Coca-Cola', 'bottle', '#c8102e'],
+  [B, 'Bigi Products', 'bottle', '#e8590c'],
+  [D, 'Kivo Garri Mix 3 in 1', 'carton', '#8a5a2b', 'Carton · 40 × 100g', 'kivo-garri-mix-3in1'],
+  [D, 'Kivo Peanut Garri Mix 4 in 1', 'carton', '#f08c00', 'Carton · 40 × 85g', 'kivo-peanut-garri-mix'],
+  [D, 'Kivo Good Time Creamer', 'carton', '#f2a11a', undefined, 'kivo-goodtime-milk'],
+  [D, 'Leya Non Dairy Milk', 'carton', '#2f7ec7', undefined, 'leya-milk'],
+  [D, 'Checkers Crunchy Peanuts', 'jar', '#f4b41b', 'Carton · 6 rolls', 'checkers-crunchy-peanuts'],
+  [D, 'Creviva Products', 'carton', '#6b3e26'],
+  [N, 'Chikki Chicken Noodles 70g', 'pack', '#ef5a25', 'Carton · 40 × 70g', 'chikki-70g'],
+  [N, 'Chikki Chicken Noodles 100g', 'pack', '#ef5a25', 'Carton · 100g packs', 'chikki-100g'],
+  [N, 'Chikki Smokey Jollof Noodles 100g', 'pack', '#d9480f', 'Carton · 100g packs'],
+  [N, 'Golden Penny Jollof Chicken Noodles 70g', 'pack', '#c9a227', 'Carton · 40 + 2 × 70g', 'golden-penny-jollof-noodles'],
+  [N, 'Indomie Chicken Noodles (Indomitables) 70g', 'pack', '#f6c90e', 'Carton · 70g packs', 'indomie-chicken'],
+  [N, 'Indomie Chicken Peppersoup Noodles 70g', 'pack', '#e03131', 'Carton · 70g packs'],
+  [N, 'Indomie Onion Chicken Noodles 70g', 'pack', '#7048e8', 'Carton · 70g packs'],
+  [N, 'Sahara Parboiled Rice 50kg', 'bag', '#2f9e44', 'Bag · 50kg', 'sahara-rice'],
+  [N, 'Surya Rice', 'bag', '#c9b38a', 'Bag'],
+  [N, 'Ishu Rice', 'bag', '#c9b38a', 'Bag'],
+  [N, 'Shahi Gold Rice', 'bag', '#d4a017', 'Bag'],
+  [N, 'Original Garri Ijebu', 'bag', '#d87a2b'],
+  [F, 'Sonia Tomato Mix 1.1kg', 'jar', '#c92a2a', 'Carton · 12 × 1.1kg', 'sonia-tomato-mix'],
+  [F, 'Auntie B Spaghetti 500g', 'pack', '#2b8a3e', 'Carton · 500g packs', 'auntie-b-spaghetti'],
+  [F, 'SpiCity Seasoning Powder (Stew & Jollof)', 'carton', '#c92a2a', 'Carton · 6.2kg', 'spicity'],
+  [F, 'Happy Home Chicken Flavour Cubes (100 cubes)', 'carton', '#f6c90e', 'Carton · 20 × 100 cubes (4g)', 'happy-home-cubes'],
+  [F, 'Happy Home Chicken Flavour Cubes (25 cubes)', 'carton', '#f6c90e', 'Carton · 80 × 25 cubes (4g)', 'happy-home-cubes'],
+  [F, 'Golden Penny Mayonnaise', 'jar', '#f5e6a8'],
+  [F, 'Golden Penny Wheat Flour', 'bag', '#e9d8a6', 'Bag'],
+  [F, 'Wonda Natural Spices', 'jar', '#a0522d'],
+  [F, 'Original Palm Oil 5L', 'jar', '#d9480f', 'Keg · 5 litres'],
+  [C, 'Hypo Toilet Cleaner 725ml', 'cleaner', '#2b8a3e', 'Carton · 12 × 725ml', 'hypo-toilet-725ml'],
+  [C, 'Hypo Toilet Cleaner 450ml', 'cleaner', '#2b8a3e', 'Carton · 12 × 450ml', 'hypo-toilet-450ml'],
+  [C, 'Hypo Multipurpose Bleach (sachets)', 'cleaner', '#19956f', 'Carton · 100 + 12 sachets', 'hypo-bleach-sachets'],
 ]
 const CATEGORIES = [
-  { name: 'Beverages', note: 'Water, soft drinks & more', color: '#e8f3ff', art_kind: 'bottle', sort: 1 },
-  { name: 'Dairy & NDC Products', note: 'Milk, cocoa & spreads', color: '#fff4dc', art_kind: 'carton', sort: 2 },
-  { name: 'Noodles & Grains', note: 'Noodles, rice & garri', color: '#f7eadf', art_kind: 'bag', sort: 3 },
-  { name: 'Cleaning', note: 'Home care', color: '#e7f7ee', art_kind: 'cleaner', sort: 4 },
+  { name: B, note: 'Soft drinks, energy drinks & water', color: '#e8f3ff', art_kind: 'bottle', sort: 1 },
+  { name: D, note: 'Garri mix, creamer & snacks', color: '#fff4dc', art_kind: 'carton', sort: 2 },
+  { name: N, note: 'Noodles, rice & garri', color: '#f7eadf', art_kind: 'bag', sort: 3 },
+  { name: F, note: 'Seasoning, pasta, oil & more', color: '#fdecea', art_kind: 'jar', sort: 4 },
+  { name: C, note: 'Toilet cleaner & bleach', color: '#e7f7ee', art_kind: 'cleaner', sort: 5 },
 ]
 // The demo products shipped before the real range was known; replaced automatically only while untouched.
 const OLD_DEMO_PRICES: Record<string, [number, number]> = { // [retail, wholesale] in kobo, exactly as shipped
@@ -37,51 +69,57 @@ const OLD_DEMO_PRICES: Record<string, [number, number]> = { // [retail, wholesal
 }
 const OLD_DEMO = Object.keys(OLD_DEMO_PRICES)
 
-// Product photos supplied by the owner, shipped in public/products/. Keyed by product name.
-const PHOTOS: Record<string, string> = {
-  'Checkers Peanut': '/products/checkers-peanut.jpg',
-  'Leya Non Dairy Milk': '/products/leya-milk.jpg',
-  'Kivo Garri Mix': '/products/kivo-garri-mix.jpg',
-  'Kivo Good Time Creamer': '/products/kivo-goodtime-milk.jpg',
-  'Pepsi': '/products/pepsi.jpg',
-  'American Cola': '/products/american-cola.jpg',
-}
-
-/**
- * Adds the supplied photos to products that don't have one yet, exactly once per database (remembered in
- * app_settings), so a photo the owner later removes or replaces in admin is never put back.
- */
-// Product renames for databases created with the earlier names. Each runs once (remembered in app_settings), so a
-// later rename by the owner in admin is never undone. Only products from the range's own category are touched.
+// Product renames for databases created with earlier names. Each runs once (remembered in app_settings), so a later
+// rename by the owner in admin is never undone, and a price the owner already set stays with the product.
 const RENAMES: [key: string, from: string, to: string, category: string][] = [
-  ['rename_leya_v1', 'Leya Milk', 'Leya Non Dairy Milk', 'Dairy & NDC Products'],
-  ['rename_kivo_creamer_v1', 'Kivo Goodtime Milk', 'Kivo Good Time Creamer', 'Dairy & NDC Products'],
+  ['rename_leya_v1', 'Leya Milk', 'Leya Non Dairy Milk', D],
+  ['rename_kivo_creamer_v1', 'Kivo Goodtime Milk', 'Kivo Good Time Creamer', D],
+  ['rename_v2_cola', 'American Cola', 'American Cola 60cl', B],
+  ['rename_v2_pepsi', 'Pepsi', 'Pepsi 60cl', B],
+  ['rename_v2_kivo', 'Kivo Garri Mix', 'Kivo Garri Mix 3 in 1', D],
+  ['rename_v2_checkers', 'Checkers Peanut', 'Checkers Crunchy Peanuts', D],
+  ['rename_v2_chikki', 'Chikki Chicken Noodles', 'Chikki Chicken Noodles 70g', N],
+  ['rename_v2_hypo', 'Hypo Bleach & Cleaner', 'Hypo Multipurpose Bleach (sachets)', C],
 ]
 
 async function applyRenames() {
   for (const [key, from, to, category] of RENAMES) {
     if ((await sql`select 1 from app_settings where key = ${key}`).length) continue
     await sql.begin(async tx => {
-      await tx`update products set name = ${to} where name = ${from} and category = ${category}`
+      await tx`update products set name = ${to} where name = ${from} and category = ${category}
+        and not exists (select 1 from products where name = ${to})`
       await tx`insert into app_settings (key, value) values (${key}, ${new Date().toISOString()}) on conflict do nothing`
     })
   }
 }
 
-async function applyPhotos() {
-  const done = await sql`select 1 from app_settings where key = 'photos_v1'`
-  if (done.length) return
+const draft = ([category, name, art_kind, color, pack]: Item, i: number) => ({
+  name, category, pack: pack ?? 'Set pack size', price_kobo: 100, bulk_price_kobo: 100, bulk_min_qty: 5, art_kind, color, active: false, sort: i + 1,
+})
+
+/**
+ * Once per database: adds missing categories and range products (as hidden drafts), and gives the supplied photos to
+ * products with no photo or one of our earlier bundled photos. Photos the owner uploaded are never replaced, and a
+ * photo removed after this ran is never put back.
+ */
+async function addRange() {
+  if ((await sql`select 1 from app_settings where key = 'range_v2'`).length) return
   await sql.begin(async tx => {
-    for (const [name, url] of Object.entries(PHOTOS)) await tx`update products set image_url = ${url} where name = ${name} and image_url is null`
-    await tx`insert into app_settings (key, value) values ('photos_v1', ${new Date().toISOString()}) on conflict do nothing`
+    await tx`insert into categories ${sql(CATEGORIES)} on conflict (name) do nothing`
+    for (const [i, item] of RANGE.entries()) {
+      const [, name, , , pack, photo] = item
+      if (!(await tx`select 1 from products where lower(name) = lower(${name})`).length) await tx`insert into products ${sql(draft(item, i))}`
+      else if (pack) await tx`update products set pack = ${pack} where lower(name) = lower(${name}) and pack = 'Set pack size'`
+      if (photo) await tx`update products set image_url = ${`/products/${photo}.jpg`}
+        where lower(name) = lower(${name}) and (image_url is null or image_url like '/products/%')`
+    }
+    await tx`insert into app_settings (key, value) values ('range_v2', ${new Date().toISOString()}) on conflict do nothing`
   })
 }
 
 async function seedCatalogue() {
   await sql`insert into categories ${sql(CATEGORIES)} on conflict (name) do update set note = excluded.note, color = excluded.color, art_kind = excluded.art_kind, sort = excluded.sort`
-  await sql`insert into products ${sql(RANGE.map(([category, name, art_kind, color], i) => ({
-    name, category, pack: 'Set pack size', price_kobo: 100, bulk_price_kobo: 100, bulk_min_qty: 5, art_kind, color, active: false, sort: i + 1,
-  })))}`
+  await sql`insert into products ${sql(RANGE.map(draft))}`
 }
 
 /** Swaps the old demo catalogue for the real range, but only if it's exactly the untouched demo and no order exists. */
@@ -101,20 +139,23 @@ async function replaceDemoCatalogue() {
   console.log('Replaced the demo products with the Atmonsur range (hidden until priced in admin)')
 }
 
-/** Creates tables if missing and adds starter data to an empty database. */
+/** Creates tables if missing, adds starter data to an empty database, and brings the product range up to date. */
 export async function migrate() {
   await sql.unsafe(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'))
   const [{ count }] = await sql`select count(*)::int as count from categories`
-  if (count > 0) { await replaceDemoCatalogue(); await applyRenames(); return applyPhotos() }
-  await seedCatalogue()
-  await sql`insert into delivery_zones ${sql([
-    { id: 'pickup', name: 'Pick up from our Epe store (free)', fee_kobo: 0, needs_address: false, sort: 1 },
-    { id: 'epe', name: 'Delivery within Epe', fee_kobo: 150000, needs_address: true, sort: 2 },
-    { id: 'lagos', name: 'Delivery elsewhere in Lagos', fee_kobo: 400000, needs_address: true, sort: 3 },
-    { id: 'outside-lagos', name: 'Delivery outside Lagos', fee_kobo: 800000, needs_address: true, sort: 4 },
-  ])}`
-  await applyPhotos()
-  console.log('Database was empty: added categories, the product range (hidden until priced) and delivery options')
+  if (count > 0) await replaceDemoCatalogue()
+  else {
+    await seedCatalogue()
+    await sql`insert into delivery_zones ${sql([
+      { id: 'pickup', name: 'Pick up from our Epe store (free)', fee_kobo: 0, needs_address: false, sort: 1 },
+      { id: 'epe', name: 'Delivery within Epe', fee_kobo: 150000, needs_address: true, sort: 2 },
+      { id: 'lagos', name: 'Delivery elsewhere in Lagos', fee_kobo: 400000, needs_address: true, sort: 3 },
+      { id: 'outside-lagos', name: 'Delivery outside Lagos', fee_kobo: 800000, needs_address: true, sort: 4 },
+    ])}`
+    console.log('Database was empty: added categories, the product range (hidden until priced) and delivery options')
+  }
+  await applyRenames()
+  await addRange()
 }
 
 export type OrderRow = {

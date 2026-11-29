@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import heroImage from '../assets/hero-fmcg.webp'
 import { Icon } from '../components/Icon'
 import { ProductArt } from '../components/ProductArt'
@@ -44,10 +45,18 @@ export function Home() {
     <section className="section shell" id="categories" aria-labelledby="cat-h">
       <div className="section-heading"><div><span className="kicker">Find what you need</span><h2 id="cat-h">Shop by category</h2></div><Link className="text-link" to="/shop">View all products <Icon name="arrow" size={17} /></Link></div>
       <CatalogueStatus />
-      <div className="category-grid">{catalogue?.categories.map(c => <Link key={c.name} to={`/shop?category=${encodeURIComponent(c.name)}`} className="category-card" style={{ background: c.color }}>
-        <ProductArt kind={c.art_kind} color={c.art_kind === 'cleaner' ? '#269b74' : c.art_kind === 'bottle' ? '#398ed0' : '#ef8b20'} />
-        <span><b>{c.name}</b><small>{c.note}</small></span><i aria-hidden="true"><Icon name="chevron" size={16} /></i>
-      </Link>)}</div>
+      {catalogue && <div className="category-grid" style={{ '--cols': Math.min(catalogue.categories.length, 5) } as CSSProperties}>{catalogue.categories.map(c => {
+        const items = products.filter(p => p.category === c.name)
+        const photos = items.filter(p => p.image_url).slice(0, 3) // real product photos where we have them
+        return <Link key={c.name} to={`/shop?category=${encodeURIComponent(c.name)}`} className="category-card" style={{ '--tint': c.color } as CSSProperties}>
+          <div className={`category-visual photos-${photos.length}`} aria-hidden="true">
+            {photos.length ? photos.map((p, i) => <span key={p.id} className={`cat-photo cat-photo-${i}`}><img src={p.image_url!} alt="" loading="lazy" /></span>)
+              : <ProductArt kind={c.art_kind} color={c.art_kind === 'cleaner' ? '#269b74' : c.art_kind === 'bottle' ? '#398ed0' : '#ef8b20'} />}
+          </div>
+          <div className="category-text"><b>{c.name}</b><small>{c.note}</small>
+            <span className="category-meta">{items.length ? `${items.length} product${items.length === 1 ? '' : 's'}` : 'Coming soon'}<span>Shop <Icon name="arrow" size={15} /></span></span></div>
+        </Link>
+      })}</div>}
     </section>
 
     {products.length > 0 && <section className="section shell home-products" aria-labelledby="best-h">
