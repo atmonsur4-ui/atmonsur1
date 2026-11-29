@@ -75,7 +75,8 @@ The request rate limits are counted per function instance on Vercel, so they're 
 - **Pending orders** are customers who started checkout but didn't pay. They aren't sales.
 - **Product photos:** in *Products*, open a product and use **Upload a photo**. The admin shrinks it to 1200 px in your browser before uploading (a phone photo becomes about 100 to 250 KB) and shows a preview; press *Save product*. Only real JPEG, PNG or WebP files up to 3 MB are accepted. Replacing or removing a photo deletes the old one. Photos are stored in your database (no extra service to set up) and served at `/images/<number>`. Use your own photos of your stock, or official images your suppliers or the brands allow you to use.
 - **Share a product:** copy its page address from the browser. WhatsApp shows its name, description and photo (or the store image if it has no photo). Renaming a product later doesn't break links already shared.
-- **Hide a product** by unticking *Show on the website*. Order history keeps the name and price each customer paid.
+- **Categories:** rename one in Admin → Categories (its products stay in it), or delete it; if it still has products, you choose which category they move to.
+- **Hide a product** by unticking *Show on the website*, or **remove it for good** with *Remove product* at the bottom of its edit page. Order history keeps the name and price each customer paid.
 - **Customers** (`/admin/customers`) lists accounts with paid order counts and totals. Order pages show whether an order came from an account or a guest. You never see or set customer passwords: customers reset their own from the login page.
 - **Closing an account** on request: delete the customer's row in the `customers` table (their past orders stay, unlinked).
 

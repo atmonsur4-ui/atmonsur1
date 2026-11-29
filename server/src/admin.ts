@@ -91,6 +91,7 @@ const STYLE = html`<style>
   input[type=checkbox]{width:auto;margin-right:6px}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
   button{font:inherit;font-weight:700;background:var(--navy);color:#fff;border:0;border-radius:8px;padding:10px 18px;cursor:pointer;margin-top:14px}button:hover{background:var(--navy2)}
   .button-orange{background:var(--orange)}.button-orange:hover{background:#a3470a}
+  .button-danger{background:#b42318}.button-danger:hover{background:#912018}.danger-zone{border-color:#f3c2bd}.danger-zone p{margin:6px 0 0}.cat-delete{margin-top:14px;padding-top:12px;border-top:1px solid #eef1f5}.cat-delete label{margin:0}.cat-delete button{margin:0}
   .notice{padding:11px 14px;border-radius:8px;margin-bottom:18px;background:#dff4e8;color:#13633f}.notice.error{background:#fde2e2;color:#9b1c1c}
   .filters{display:flex;gap:6px;flex-wrap:wrap}.filters a{padding:6px 12px;border-radius:16px;background:#fff;border:1px solid var(--line);text-decoration:none;color:var(--ink);font-size:14px}
   .filters a[aria-current=page]{background:var(--navy);color:#fff;border-color:var(--navy)}
@@ -286,7 +287,12 @@ const productForm = async (p: Record<string, any> | null, error = '') => {
       <div class="row"><div><label for="art_kind">Illustration if no photo</label><select id="art_kind" name="art_kind">${ART.map(a => html`<option ${a === v.art_kind ? 'selected' : ''}>${a}</option>`)}</select></div>
         <div><label for="color">Illustration colour</label><input id="color" name="color" type="color" value="${v.color}"></div></div>
       <label><input type="checkbox" name="active" ${v.active ? 'checked' : ''}> Show on the website</label>
-      <button>Save product</button></form><p><a href="/admin/products">← All products</a></p>
+      <button>Save product</button></form>
+    ${p?.id ? html`<form class="card danger-zone" method="post" action="/admin/products/${p.id}/delete"
+        data-confirm="Remove ${p.name} from the shop for good? This cannot be undone." onsubmit="return confirm(this.dataset.confirm)">
+      <b>Remove this product</b><p class="muted">Deletes it from the shop and admin. Past orders keep its name and price. To take it off the shop for now instead, untick <i>Show on the website</i>.</p>
+      <button class="button-danger">Remove product</button></form>` : ''}
+    <p><a href="/admin/products">← All products</a></p>
     <script>
       // Shrink the chosen photo in the browser (max 1200px, JPEG) before upload: faster on mobile data, and small to store.
       const input = document.getElementById('photo'), preview = document.getElementById('photo-preview'), note = document.getElementById('photo-note')
@@ -354,25 +360,67 @@ const saveProduct = async (c: Context, id: number | null) => {
 }
 admin.post('/products', c => saveProduct(c, null))
 admin.post('/products/:id{[0-9]+}', c => saveProduct(c, Number(c.req.param('id'))))
+// Past order lines keep their own name and price (product_id becomes null); favourites of it are removed.
+admin.post('/products/:id{[0-9]+}/delete', async c => {
+  const id = Number(c.req.param('id'))
+  const [p] = await sql.begin(async tx => {
+    const gone = await tx`delete from products where id = ${id} returning name, image_url`
+    const img = gone[0]?.image_url && UPLOADED_IMAGE.exec(gone[0].image_url)
+    if (img) await tx`delete from images where id = ${Number(img[1])} and not exists (select 1 from products where image_url = ${gone[0].image_url})`
+    return gone
+  })
+  return c.redirect(back('/admin/products', p ? `Removed ${p.name}` : 'That product was already removed'))
+})
 
 // ---- Categories ----
 admin.get('/categories', async c => {
   const cats = await sql`select c.*, (select count(*)::int from products p where p.category = c.name) as products from categories c order by sort, name`
-  const row = (k: Record<string, any>, isNew = false) => html`<form class="card" method="post" action="/admin/categories">
-    <div class="row"><div><label>Name</label><input name="name" required maxlength="60" value="${k.name ?? ''}" ${isNew ? '' : 'readonly'}></div>
+  const row = (k: Record<string, any>, isNew = false) => html`<form method="post" action="/admin/categories">
+    ${isNew ? '' : html`<input type="hidden" name="original" value="${k.name}">`}
+    <div class="row"><div><label>Name</label><input name="name" required maxlength="60" value="${k.name ?? ''}"></div>
     <div><label>Short description</label><input name="note" maxlength="60" value="${k.note ?? ''}"></div>
     <div><label>Card colour</label><input name="color" type="color" value="${k.color ?? '#f4f6f8'}"></div>
     <div><label>Illustration</label><select name="art_kind">${ART.map(a => html`<option ${a === k.art_kind ? 'selected' : ''}>${a}</option>`)}</select></div>
     <div><label>Order</label><input name="sort" type="number" value="${k.sort ?? 0}"></div></div>
     <button>${isNew ? 'Add category' : 'Save'}</button> ${isNew ? '' : html`<span class="muted">${k.products} product(s)</span>`}</form>`
-  return c.html(page('Categories', html`${cats.map(k => row(k))}<h2>Add a category</h2>${row({}, true)}`, c.req.query('msg')))
+  const others = (k: Record<string, any>) => cats.filter(o => o.name !== k.name)
+  const remove = (k: Record<string, any>) => html`<form class="inline cat-delete" method="post" action="/admin/categories/delete"
+      data-confirm="Delete the category ${k.name}?${k.products ? ` Its ${k.products} product(s) will be moved.` : ''}" onsubmit="return confirm(this.dataset.confirm)">
+    <input type="hidden" name="name" value="${k.name}">
+    ${k.products ? html`<label>Move its ${k.products} product(s) to</label><select name="move_to" required><option value="">Choose a category</option>${others(k).map(o => html`<option>${o.name}</option>`)}</select>` : ''}
+    <button class="button-danger">Delete category</button></form>`
+  return c.html(page('Categories', html`<p class="muted">Renaming a category keeps all its products in it.</p>
+    ${cats.map(k => html`<div class="card">${row(k)}${remove(k)}</div>`)}<h2>Add a category</h2><div class="card">${row({}, true)}</div>`, c.req.query('msg')))
 })
 admin.post('/categories', async c => {
-  const parsed = parseCategoryForm(await c.req.parseBody())
+  const form = await c.req.parseBody()
+  const parsed = parseCategoryForm(form)
   if (!parsed.ok) return c.redirect(back('/admin/categories', `Error: ${parsed.error}`))
   const v = parsed.value
+  const original = typeof form.original === 'string' ? form.original : ''
+  if (original && original !== v.name) {
+    // Renaming: products follow automatically (products.category is "on update cascade").
+    if ((await sql`select 1 from categories where lower(name) = lower(${v.name}) and name <> ${original}`).length)
+      return c.redirect(back('/admin/categories', `Error: there is already a category called ${v.name}.`))
+    const done = await sql`update categories set ${sql(v)} where name = ${original} returning name`
+    return c.redirect(back('/admin/categories', done.length ? `Renamed ${original} to ${v.name}` : `Error: ${original} no longer exists.`))
+  }
   await sql`insert into categories ${sql(v)} on conflict (name) do update set note = ${v.note}, color = ${v.color}, art_kind = ${v.art_kind}, sort = ${v.sort}`
   return c.redirect(back('/admin/categories', `Saved ${v.name}`))
+})
+admin.post('/categories/delete', async c => {
+  const form = await c.req.parseBody()
+  const name = String(form.name ?? ''), moveTo = String(form.move_to ?? '')
+  const msg = await sql.begin(async tx => {
+    const [{ n }] = await tx`select count(*)::int as n from products where category = ${name}`
+    if (n > 0) {
+      if (!moveTo || moveTo === name || !(await tx`select 1 from categories where name = ${moveTo}`).length) return `Error: choose another category to move the ${n} product(s) in ${name} to.`
+      await tx`update products set category = ${moveTo} where category = ${name}`
+    }
+    const gone = await tx`delete from categories where name = ${name} returning name`
+    return gone.length ? `Deleted ${name}${n ? ` and moved its ${n} product(s) to ${moveTo}` : ''}` : `Error: ${name} no longer exists.`
+  })
+  return c.redirect(back('/admin/categories', msg))
 })
 
 // ---- Delivery zones ----
