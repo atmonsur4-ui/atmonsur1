@@ -201,8 +201,13 @@ app.onError((err, c) => {
   return c.req.path.startsWith('/api/') ? c.json({ error: 'Something went wrong. Please try again.' }, 500) : c.text('Something went wrong.', 500)
 })
 
-await migrate() // once per start (on Vercel: once per function instance)
+// Database setup, once per start (on Vercel: once per function instance). If it fails, e.g. the database is briefly
+// unreachable, the next call tries again instead of leaving this instance broken.
+let setup: Promise<void> | null = null
+export const ready = () => (setup ??= migrate().catch(e => { setup = null; throw e }))
+
 if (!process.env.VERCEL) { // on Vercel, server/src/vercel.ts hands requests to `app` instead
+  await ready()
   const port = Number(process.env.PORT ?? 3000)
   serve({ fetch: app.fetch, port }, () => console.log(`Atmonsur Store running on http://localhost:${port}`))
 }

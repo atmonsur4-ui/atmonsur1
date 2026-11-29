@@ -83,14 +83,16 @@ const RENAMES: [key: string, from: string, to: string, category: string][] = [
   ['rename_v2_hypo', 'Hypo Bleach & Cleaner', 'Hypo Multipurpose Bleach (sachets)', C],
 ]
 
-async function applyRenames() {
+type Tx = postgres.TransactionSql
+const doneOnce = async (tx: Tx, key: string) => (await tx`select 1 from app_settings where key = ${key}`).length > 0
+const markDone = (tx: Tx, key: string) => tx`insert into app_settings (key, value) values (${key}, ${new Date().toISOString()}) on conflict do nothing`
+
+async function applyRenames(tx: Tx) {
   for (const [key, from, to, category] of RENAMES) {
-    if ((await sql`select 1 from app_settings where key = ${key}`).length) continue
-    await sql.begin(async tx => {
-      await tx`update products set name = ${to} where name = ${from} and category = ${category}
-        and not exists (select 1 from products where name = ${to})`
-      await tx`insert into app_settings (key, value) values (${key}, ${new Date().toISOString()}) on conflict do nothing`
-    })
+    if (await doneOnce(tx, key)) continue
+    await tx`update products set name = ${to} where name = ${from} and category = ${category}
+      and not exists (select 1 from products where name = ${to})`
+    await markDone(tx, key)
   }
 }
 
@@ -99,73 +101,76 @@ const draft = ([category, name, art_kind, color, pack]: Item, i: number) => ({
 })
 
 /**
- * Once per database: adds missing categories and range products (as hidden drafts), and gives the supplied photos to
- * products with no photo or one of our earlier bundled photos. Photos the owner uploaded are never replaced, and a
- * photo removed after this ran is never put back.
+ * Once per database: adds missing categories and range products, and gives the supplied photos to products with no
+ * photo or one of our earlier bundled photos. Photos the owner uploaded are never replaced, and a photo removed after
+ * this ran is never put back.
  */
-async function addRange() {
-  if ((await sql`select 1 from app_settings where key = 'range_v2'`).length) return
-  await sql.begin(async tx => {
-    await tx`insert into categories ${sql(CATEGORIES)} on conflict (name) do nothing`
-    for (const [i, item] of RANGE.entries()) {
-      const [, name, , , pack, photo] = item
-      if (!(await tx`select 1 from products where lower(name) = lower(${name})`).length) await tx`insert into products ${sql(draft(item, i))}`
-      else if (pack) await tx`update products set pack = ${pack} where lower(name) = lower(${name}) and pack = 'Set pack size'`
-      if (photo) await tx`update products set image_url = ${`/products/${photo}.jpg`}
-        where lower(name) = lower(${name}) and (image_url is null or image_url like '/products/%')`
-    }
-    await tx`insert into app_settings (key, value) values ('range_v2', ${new Date().toISOString()}) on conflict do nothing`
-  })
+async function addRange(tx: Tx) {
+  if (await doneOnce(tx, 'range_v2')) return
+  await tx`insert into categories ${tx(CATEGORIES)} on conflict (name) do nothing`
+  for (const [i, item] of RANGE.entries()) {
+    const [, name, , , pack, photo] = item
+    if (!(await tx`select 1 from products where lower(name) = lower(${name})`).length) await tx`insert into products ${tx(draft(item, i))}`
+    else if (pack) await tx`update products set pack = ${pack} where lower(name) = lower(${name}) and pack = 'Set pack size'`
+    if (photo) await tx`update products set image_url = ${`/products/${photo}.jpg`}
+      where lower(name) = lower(${name}) and (image_url is null or image_url like '/products/%')`
+  }
+  await markDone(tx, 'range_v2')
 }
 
-async function seedCatalogue() {
-  await sql`insert into categories ${sql(CATEGORIES)} on conflict (name) do update set note = excluded.note, color = excluded.color, art_kind = excluded.art_kind, sort = excluded.sort`
-  await sql`insert into products ${sql(RANGE.map(draft))}`
+async function seedCatalogue(tx: Tx) {
+  await tx`insert into categories ${tx(CATEGORIES)} on conflict (name) do update set note = excluded.note, color = excluded.color, art_kind = excluded.art_kind, sort = excluded.sort`
+  await tx`insert into products ${tx(RANGE.map(draft))}`
 }
 
 /** Swaps the old demo catalogue for the real range, but only if it's exactly the untouched demo and no order exists. */
-async function replaceDemoCatalogue() {
-  const products = await sql<{ name: string; price_kobo: number; bulk_price_kobo: number; image_url: string | null; description: string | null }[]>`
+async function replaceDemoCatalogue(tx: Tx) {
+  const products = await tx<{ name: string; price_kobo: number; bulk_price_kobo: number; image_url: string | null; description: string | null }[]>`
     select name, price_kobo, bulk_price_kobo, image_url, description from products`
   const untouchedDemo = products.length === OLD_DEMO.length
     && products.every(p => OLD_DEMO_PRICES[p.name]?.join() === [p.price_kobo, p.bulk_price_kobo].join() && !p.image_url && !p.description)
   if (!untouchedDemo) return
-  const [{ orders }] = await sql`select count(*)::int as orders from orders`
+  const [{ orders }] = await tx`select count(*)::int as orders from orders`
   if (orders > 0) return
-  await sql.begin(async tx => {
-    await tx`delete from products`
-    await tx`delete from categories where name in ('Dairy', 'Grains & Noodles', 'Snacks')`
-  })
-  await seedCatalogue()
-  console.log('Replaced the demo products with the Atmonsur range (hidden until priced in admin)')
-}
-
-/** Creates tables if missing, adds starter data to an empty database, and brings the product range up to date. */
-export async function migrate() {
-  await sql.unsafe(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'))
-  const [{ count }] = await sql`select count(*)::int as count from categories`
-  if (count > 0) await replaceDemoCatalogue()
-  else {
-    await seedCatalogue()
-    await sql`insert into delivery_zones ${sql([
-      { id: 'pickup', name: 'Pick up from our Epe store (free)', fee_kobo: 0, needs_address: false, sort: 1 },
-      { id: 'epe', name: 'Delivery within Epe', fee_kobo: 150000, needs_address: true, sort: 2 },
-      { id: 'lagos', name: 'Delivery elsewhere in Lagos', fee_kobo: 400000, needs_address: true, sort: 3 },
-      { id: 'outside-lagos', name: 'Delivery outside Lagos', fee_kobo: 800000, needs_address: true, sort: 4 },
-    ])}`
-    console.log('Database was empty: added categories, the product range (listed as price coming soon until priced) and delivery options')
-  }
-  await applyRenames()
-  await addRange()
-  await showUnpriced()
+  await tx`delete from products`
+  await tx`delete from categories where name in ('Dairy', 'Grains & Noodles', 'Snacks')`
+  await seedCatalogue(tx)
+  console.log('Replaced the demo products with the Atmonsur range')
 }
 
 /** Once per database: lists the products that were hidden drafts (never priced) in the shop as "price coming soon". */
-async function showUnpriced() {
-  if ((await sql`select 1 from app_settings where key = 'show_unpriced_v1'`).length) return
+async function showUnpriced(tx: Tx) {
+  if (await doneOnce(tx, 'show_unpriced_v1')) return
+  await tx`update products set active = true where not active and price_kobo <= ${PLACEHOLDER_KOBO}`
+  await markDone(tx, 'show_unpriced_v1')
+}
+
+/**
+ * Creates tables if missing, adds starter data to an empty database, and brings the product range up to date.
+ * On Vercel several function instances can start at the same moment: a transaction-level advisory lock makes them
+ * take turns (concurrent "alter table"s deadlock otherwise), and the whole setup commits or rolls back as one.
+ * A transaction lock, not a session lock, so it also works through Neon's pooled (PgBouncer) connection string.
+ */
+export async function migrate() {
+  const schema = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
   await sql.begin(async tx => {
-    await tx`update products set active = true where not active and price_kobo <= ${PLACEHOLDER_KOBO}`
-    await tx`insert into app_settings (key, value) values ('show_unpriced_v1', ${new Date().toISOString()}) on conflict do nothing`
+    await tx`select pg_advisory_xact_lock(7316022)` // any fixed number, shared by every instance of this app
+    await tx.unsafe(schema)
+    const [{ count }] = await tx`select count(*)::int as count from categories`
+    if (count > 0) await replaceDemoCatalogue(tx)
+    else {
+      await seedCatalogue(tx)
+      await tx`insert into delivery_zones ${tx([
+        { id: 'pickup', name: 'Pick up from our Epe store (free)', fee_kobo: 0, needs_address: false, sort: 1 },
+        { id: 'epe', name: 'Delivery within Epe', fee_kobo: 150000, needs_address: true, sort: 2 },
+        { id: 'lagos', name: 'Delivery elsewhere in Lagos', fee_kobo: 400000, needs_address: true, sort: 3 },
+        { id: 'outside-lagos', name: 'Delivery outside Lagos', fee_kobo: 800000, needs_address: true, sort: 4 },
+      ])}`
+      console.log('Database was empty: added categories, the product range (listed as price coming soon until priced) and delivery options')
+    }
+    await applyRenames(tx)
+    await addRange(tx)
+    await showUnpriced(tx)
   })
 }
 
