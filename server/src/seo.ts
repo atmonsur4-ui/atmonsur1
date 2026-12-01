@@ -5,7 +5,10 @@ import { sql } from './db.ts'
 import { productPath } from './slug.ts'
 import { hasPrice } from './pricing.ts'
 
-export const site = () => (process.env.SITE_URL ?? 'http://localhost:3000').replace(/\/+$/, '')
+// The site's public address for links in emails, previews and the sitemap. If SITE_URL isn't set, Vercel's own
+// production address (a system variable Vercel provides) is used, so links never point at localhost when deployed.
+export const site = () => (process.env.SITE_URL
+  ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:3000')).replace(/\/+$/, '')
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 let shell = ''
@@ -55,7 +58,7 @@ export async function productPage(id: number) {
 
 export async function sitemap() {
   const products = await sql<{ id: number; name: string }[]>`select id, name from products where active order by sort, id`
-  const urls = ['/', '/shop', '/contact', '/privacy', '/terms', ...products.map(productPath)]
+  const urls = ['/', '/shop', '/wholesale', '/about', '/contact', '/privacy', '/terms', ...products.map(productPath)]
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${esc(site() + u)}</loc></url>`).join('\n')}\n</urlset>\n`
 }
 

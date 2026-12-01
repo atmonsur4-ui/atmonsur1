@@ -193,6 +193,8 @@ app.get('/product/*', async c => {
   const html = id ? await productPage(id) : null
   return html ? c.html(html) : c.html(pageHtml(), 404) // the app shows "no longer available"
 })
+app.get('/about', c => c.html(pageHtml({ path: '/about', title: 'About us | Atmonsur Store',
+  description: 'Atmonsur Multiglobal Resources Ltd supplies drinks, food and household essentials from our walk-in store in Epe, Lagos, at retail, bulk and wholesale prices, with delivery or free pickup.' })))
 app.get('*', c => c.html(pageHtml())) // every other path is a page of the single-page app
 
 app.onError((err, c) => {

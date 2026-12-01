@@ -4,6 +4,7 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { sql, type OrderItemRow, type OrderRow } from './db.ts'
 import { sendEmail } from './notify.ts'
+import { site } from './seo.ts'
 import { hashPassword, randomToken, sha256, verifyPassword } from './passwords.ts'
 import { overLimit, rateLimit } from './rateLimit.ts'
 import { checkPassword, normaliseEmail, parseAddress, parseProfile, parseSignup } from './validate.ts'
@@ -15,7 +16,6 @@ export type CustomerRow = {
 
 const COOKIE = 'atm_session'
 const SESSION_DAYS = 30
-const site = () => process.env.SITE_URL ?? 'http://localhost:3000'
 
 export async function currentCustomer(c: Context): Promise<CustomerRow | null> {
   const token = getCookie(c, COOKIE)

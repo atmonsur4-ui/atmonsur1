@@ -79,7 +79,7 @@ export function Home() {
     </section>
 
     <section className="section shell why" id="about" aria-labelledby="about-h">
-      <div className="why-title"><span className="kicker">Why Atmonsur</span><h2 id="about-h">Supply you can count on</h2><p>Atmonsur Multiglobal Resources Ltd supplies households and businesses from our walk-in store in Epe, Lagos.</p></div>
+      <div className="why-title"><span className="kicker">Why Atmonsur</span><h2 id="about-h">Supply you can count on</h2><p>Atmonsur Multiglobal Resources Ltd supplies households and businesses from our walk-in store in Epe, Lagos.</p><Link className="text-link mt-4 inline-flex" to="/about">More about us <Icon name="arrow" size={17} /></Link></div>
       <div className="benefits">
         <div><i><Icon name="truck" size={27} /></i><b>Reliable delivery</b><p>Choose delivery at checkout and see the fee before you pay, or pick up free from our store.</p></div>
         <div><i><Icon name="shield" size={27} /></i>{online

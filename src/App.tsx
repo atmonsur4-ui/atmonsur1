@@ -14,8 +14,9 @@ import { NotFound } from './pages/NotFound'
 import { Account } from './pages/Account'
 import { ProductPage } from './pages/ProductPage'
 import { Wholesale } from './pages/Wholesale'
+import { About } from './pages/About'
 
-const titles: Record<string, string> = { '/shop': 'Shop', '/wholesale': 'Bulk & wholesale', '/contact': 'Contact us', '/checkout': 'Checkout', '/order': 'Your order', '/privacy': 'Privacy policy', '/terms': 'Terms & conditions', '/account': 'Your account', '/account/orders': 'Your orders', '/account/addresses': 'Saved addresses', '/account/favourites': 'Favourites', '/account/settings': 'Account settings', '/account/verify': 'Confirm email', '/account/reset': 'Reset password' }
+const titles: Record<string, string> = { '/shop': 'Shop', '/wholesale': 'Bulk & wholesale', '/about': 'About us', '/contact': 'Contact us', '/checkout': 'Checkout', '/order': 'Your order', '/privacy': 'Privacy policy', '/terms': 'Terms & conditions', '/account': 'Your account', '/account/orders': 'Your orders', '/account/addresses': 'Saved addresses', '/account/favourites': 'Favourites', '/account/settings': 'Account settings', '/account/verify': 'Confirm email', '/account/reset': 'Reset password' }
 
 function Page() {
   const { path, hash } = useLocation()
@@ -30,6 +31,7 @@ function Page() {
   const page = path === '/' ? <Home />
     : path === '/shop' ? <Shop />
     : path === '/wholesale' ? <Wholesale />
+    : path === '/about' ? <About />
     : path === '/contact' ? <Contact />
     : path === '/checkout' ? <Checkout />
     : path === '/order' ? <Order />
