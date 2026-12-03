@@ -6,6 +6,9 @@ import { Link } from '../lib/router'
 import { productPath } from '../../server/src/slug.ts'
 import { hasPrice } from '../../server/src/pricing.ts'
 
+/** e.g. "covers 10 packs, then ₦300 per extra pack"; empty for a flat fee. */
+export const rateNote = (z: Zone) => z.extra_per_pack_kobo ? `covers ${z.included_packs} pack${z.included_packs === 1 ? '' : 's'}, then ${formatKobo(z.extra_per_pack_kobo)} per extra pack` : ''
+
 export function ProductImage({ product, className }: { product: Product; className?: string }) {
   return product.image_url
     ? <img src={product.image_url} alt={product.name} className={`product-photo ${className ?? ''}`} loading="lazy" />
@@ -57,7 +60,7 @@ export function DeliveryOptions() {
   const { catalogue } = useStore()
   if (!catalogue?.zones.length) return null
   return <ul className="delivery-options">
-    {catalogue.zones.map(z => <li key={z.id}><span>{z.name}</span><b>{z.fee_kobo ? formatKobo(z.fee_kobo) : 'Free'}</b></li>)}
+    {catalogue.zones.map(z => <li key={z.id}><span>{z.name}{rateNote(z) && <small className="block muted">{rateNote(z)}</small>}</span><b>{z.fee_kobo ? formatKobo(z.fee_kobo) : 'Free'}</b></li>)}
   </ul>
 }
 

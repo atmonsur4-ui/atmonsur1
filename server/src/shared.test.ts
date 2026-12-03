@@ -163,3 +163,13 @@ test('products still at the ₦1 placeholder have no price', async () => {
   assert.equal(hasPrice({ price_kobo: 100 }), false)
   assert.equal(hasPrice({ price_kobo: 101 }), true)
 })
+
+test('delivery fee: base fee covers the included packs, then a charge per extra pack', async () => {
+  const { deliveryFee } = await import('./pricing.ts')
+  const lagos = { fee_kobo: 400000, included_packs: 10, extra_per_pack_kobo: 30000 }
+  assert.equal(deliveryFee(lagos, 1), 400000)
+  assert.equal(deliveryFee(lagos, 10), 400000)
+  assert.equal(deliveryFee(lagos, 30), 400000 + 20 * 30000) // ₦10,000
+  assert.equal(deliveryFee({ fee_kobo: 150000, included_packs: 0, extra_per_pack_kobo: 0 }, 500), 150000) // flat, as before
+  assert.equal(deliveryFee({ fee_kobo: 0, included_packs: 0, extra_per_pack_kobo: 0 }, 500), 0) // pickup stays free
+})

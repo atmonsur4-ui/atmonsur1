@@ -4,11 +4,13 @@ import { accountApi, api, formatKobo, type SavedAddress } from '../lib/api'
 import { Link } from '../lib/router'
 import { useStore } from '../lib/store'
 import { CatalogueStatus } from './Home'
+import { rateNote } from '../components/Product'
+import { deliveryFee } from '../../server/src/pricing.ts'
 
 const GUEST_KEY = 'atmonsur-guest-checkout'
 
 export function Checkout() {
-  const { catalogue, lines, subtotal, setCartOpen, account, accountLoaded } = useStore()
+  const { catalogue, lines, subtotal, count, setCartOpen, account, accountLoaded } = useStore()
   const zones = catalogue?.zones ?? []
   const [zoneId, setZoneId] = useState('')
   const [saved, setSaved] = useState<SavedAddress[]>([])
@@ -35,12 +37,13 @@ export function Checkout() {
     <h1>Your cart is empty</h1><p>Add some products before checking out.</p><Link to="/shop" className="button primary">Go to the shop <Icon name="arrow" /></Link>
   </section>
 
-  const total = subtotal + (zone?.fee_kobo ?? 0)
+  const fee = (z: typeof zones[number]) => deliveryFee(z, count) // same rule the server charges
+  const total = subtotal + (zone ? fee(zone) : 0)
   const summary = <aside className="order-summary" aria-labelledby="sum-h">
     <h2 id="sum-h">Order summary</h2>
     <ul>{lines.map(l => <li key={l.product.id}><span>{l.qty} × {l.product.name}<small>{l.product.pack} · {formatKobo(l.unit)} each{l.unit === l.product.bulk_price_kobo && l.product.bulk_price_kobo < l.product.price_kobo ? ' (bulk price)' : ''}</small></span><b>{formatKobo(l.total)}</b></li>)}</ul>
     <div className="sum-line"><span>Subtotal</span><b>{formatKobo(subtotal)}</b></div>
-    <div className="sum-line"><span>Delivery</span><b>{zone ? (zone.fee_kobo ? formatKobo(zone.fee_kobo) : 'Free') : 'Choose an option'}</b></div>
+    <div className="sum-line"><span>Delivery</span><b>{zone ? (fee(zone) ? formatKobo(fee(zone)) : 'Free') : 'Choose an option'}</b></div>
     <div className="sum-line total"><span>Total</span><b>{formatKobo(total)}</b></div>
     <button className="text-link" onClick={() => setCartOpen(true)}>Edit cart</button>
   </aside>
@@ -103,7 +106,7 @@ export function Checkout() {
 
       {!chosen && <fieldset className="zones"><legend>Delivery</legend>
         {zones.map(z => <label key={z.id} className="zone"><input type="radio" name="zone" value={z.id} required checked={zoneId === z.id} onChange={() => setZoneId(z.id)} />
-          <span>{z.name}</span><b>{z.fee_kobo ? formatKobo(z.fee_kobo) : 'Free'}</b></label>)}
+          <span>{z.name}{rateNote(z) && <small className="block muted">{count} packs in your cart · {rateNote(z)}</small>}</span><b>{fee(z) ? formatKobo(fee(z)) : 'Free'}</b></label>)}
       </fieldset>}
 
       {zone?.needs_address && (chosen

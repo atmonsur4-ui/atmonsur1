@@ -7,7 +7,7 @@ import { csrf } from 'hono/csrf'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { sql } from './db.ts'
 import { naira } from './notify.ts'
-import { PLACEHOLDER_KOBO } from './pricing.ts'
+import { deliveryFee, PLACEHOLDER_KOBO, type DeliveryRate } from './pricing.ts'
 import { getOrder } from './orders.ts'
 import { clientIp, overLimit } from './rateLimit.ts'
 import { imageType, MAX_IMAGE_BYTES, ownImage, parseCategoryForm, parseProductForm, parseZoneForm, UPLOADED_IMAGE } from './validate.ts'
@@ -431,16 +431,19 @@ admin.get('/delivery', async c => {
     <div style="grid-column:span 2"><label>Name shown at checkout</label><input name="name" required maxlength="100" value="${z.name ?? ''}"></div>
     <div><label>Fee (₦)</label><input name="fee" required inputmode="decimal" value="${z.fee_kobo != null ? kobo(z.fee_kobo) : ''}"></div>
     <div><label>Order</label><input name="sort" type="number" value="${z.sort ?? 0}"></div></div>
+    <div class="row"><div><label>Fee covers up to (packs)</label><input name="included_packs" type="number" min="0" value="${z.included_packs ?? 0}"></div>
+    <div><label>Extra per pack above that (₦)</label><input name="extra_per_pack" inputmode="decimal" value="${z.extra_per_pack_kobo ? kobo(z.extra_per_pack_kobo) : '0'}"></div>
+    <div style="grid-column:span 2"><p class="muted" style="margin:24px 0 0">${z.extra_per_pack_kobo ? html`e.g. 30 packs cost ${naira(deliveryFee(z as DeliveryRate, 30))}` : 'Extra ₦0 = the same fee for any quantity.'}</p></div></div>
     <label><input type="checkbox" name="needs_address" ${z.needs_address ?? true ? 'checked' : ''}> Ask for a delivery address</label>
     <label><input type="checkbox" name="active" ${z.active ?? true ? 'checked' : ''}> Offer at checkout</label>
     <button>${isNew ? 'Add option' : 'Save'}</button></form>`
-  return c.html(page('Delivery fees', html`<p class="muted">Customers pick one of these at checkout, and its fee is added to what they pay.</p>${zones.map(z => row(z))}<h2>Add a delivery option</h2>${row({}, true)}`, c.req.query('msg')))
+  return c.html(page('Delivery fees', html`<p class="muted">Customers pick one of these at checkout, and its fee is added to what they pay. For big orders, set how many packs (cartons or packs) the fee covers and an extra charge for each pack above that; checkout works it out from the quantity in the cart.</p>${zones.map(z => row(z))}<h2>Add a delivery option</h2>${row({}, true)}`, c.req.query('msg')))
 })
 admin.post('/delivery', async c => {
   const parsed = parseZoneForm(await c.req.parseBody())
   if (!parsed.ok) return c.redirect(back('/admin/delivery', `Error: ${parsed.error}`))
   const v = parsed.value
-  await sql`insert into delivery_zones ${sql(v)} on conflict (id) do update set name = ${v.name}, fee_kobo = ${v.fee_kobo}, needs_address = ${v.needs_address}, active = ${v.active}, sort = ${v.sort}`
+  await sql`insert into delivery_zones ${sql(v)} on conflict (id) do update set name = ${v.name}, fee_kobo = ${v.fee_kobo}, included_packs = ${v.included_packs}, extra_per_pack_kobo = ${v.extra_per_pack_kobo}, needs_address = ${v.needs_address}, active = ${v.active}, sort = ${v.sort}`
   return c.redirect(back('/admin/delivery', `Saved ${v.name}`))
 })
 

@@ -9,7 +9,7 @@ import { productIdFromPath } from './slug.ts'
 import { migrate, sql, type PricedRow } from './db.ts'
 import { getOrder, notifyNewOrder, settleOrder, type PalmPayOrder } from './orders.ts'
 import { notifyOwner } from './notify.ts'
-import { PLACEHOLDER_KOBO, lineTotal, unitPrice } from './pricing.ts'
+import { deliveryFee, PLACEHOLDER_KOBO, lineTotal, unitPrice, type DeliveryRate } from './pricing.ts'
 import { parseCheckout, parseEnquiry, parseQuote, REFERENCE } from './validate.ts'
 import { newReference, notificationValid, palmpay, palmpayConfigured } from './palmpay.ts'
 import { admin } from './admin.ts'
@@ -37,7 +37,7 @@ app.get('/api/catalogue', async c => {
     sql`select name, note, color, art_kind from categories order by sort, name`,
     sql`select id, name, category, pack, price_kobo, bulk_price_kobo, bulk_min_qty, badge, image_url, art_kind, color, description
         from products where active order by sort, id`,
-    sql`select id, name, fee_kobo, needs_address from delivery_zones where active order by sort, id`,
+    sql`select id, name, fee_kobo, included_packs, extra_per_pack_kobo, needs_address from delivery_zones where active order by sort, id`,
   ])
   c.header('Cache-Control', 'public, max-age=60')
   // Shown to customers paying by transfer; null until the owner sets the BANK_* variables.
@@ -63,7 +63,8 @@ app.post('/api/checkout', rateLimit(10), async c => {
     return { product_id: p.id, name: p.name, pack: p.pack, qty: i.qty, unit_price_kobo: unitPrice(p, i.qty), line_total_kobo: lineTotal(p, i.qty) }
   })
   const subtotal = lines.reduce((s, l) => s + l.line_total_kobo, 0)
-  const total = subtotal + zone.fee_kobo
+  const deliveryFeeKobo = deliveryFee(zone as DeliveryRate, lines.reduce((n, l) => n + l.qty, 0))
+  const total = subtotal + deliveryFeeKobo
   const reference = newReference()
   const account = await currentCustomer(c) // null for guest checkout
   const paymentMethod = palmpayConfigured() ? 'palmpay' : 'transfer'
@@ -73,7 +74,7 @@ app.post('/api/checkout', rateLimit(10), async c => {
       reference, payment_method: paymentMethod, customer_id: account?.id ?? null, customer_name: customer.name, email: customer.email, phone: customer.phone,
       delivery_zone: zone.id, delivery_zone_name: zone.name,
       address: zone.needs_address ? customer.address : null, city: zone.needs_address ? customer.city : null, notes: customer.notes || null,
-      subtotal_kobo: subtotal, delivery_fee_kobo: zone.fee_kobo, total_kobo: total,
+      subtotal_kobo: subtotal, delivery_fee_kobo: deliveryFeeKobo, total_kobo: total,
     })} returning id`
     await tx`insert into order_items ${tx(lines.map(l => ({ ...l, order_id: order.id })))}`
     // Signed-in customers: save a new delivery address to their address book so the next checkout can reuse it.

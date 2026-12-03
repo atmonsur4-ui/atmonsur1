@@ -8,7 +8,6 @@ create table if not exists categories (
   art_kind text not null default 'pack',   -- illustration when there is no photo: bottle | carton | bag | pack | jar | cleaner
   sort int not null default 0
 );
-
 create table if not exists products (
   id int generated always as identity primary key,
   name text not null,
@@ -33,6 +32,9 @@ create table if not exists delivery_zones (
   active boolean not null default true,
   sort int not null default 0
 );
+-- Quantity-based delivery: the fee covers up to included_packs; each pack above adds extra_per_pack_kobo (0 = flat).
+alter table delivery_zones add column if not exists included_packs int not null default 0 check (included_packs >= 0);
+alter table delivery_zones add column if not exists extra_per_pack_kobo int not null default 0 check (extra_per_pack_kobo >= 0);
 
 create table if not exists orders (
   id int generated always as identity primary key,

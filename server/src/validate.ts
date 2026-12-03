@@ -123,12 +123,15 @@ export function parseProductForm(f: Record<string, unknown>): Result<ProductForm
   return { ok: true, value: v }
 }
 
-export function parseZoneForm(f: Record<string, unknown>): Result<{ id: string; name: string; fee_kobo: number; needs_address: boolean; active: boolean; sort: number }> {
-  const fee = String(f.fee ?? '').trim() === '0' ? 0 : nairaToKobo(f.fee)
-  const v = { id: str(f.id, 40).toLowerCase(), name: str(f.name, 100), fee_kobo: fee, needs_address: f.needs_address === 'on', active: f.active === 'on', sort: Number(f.sort || 0) }
+export function parseZoneForm(f: Record<string, unknown>): Result<{ id: string; name: string; fee_kobo: number; included_packs: number; extra_per_pack_kobo: number; needs_address: boolean; active: boolean; sort: number }> {
+  const money = (x: unknown) => ['', '0'].includes(String(x ?? '').trim()) ? 0 : nairaToKobo(x)
+  const v = { id: str(f.id, 40).toLowerCase(), name: str(f.name, 100), fee_kobo: money(f.fee), included_packs: Number(f.included_packs || 0),
+    extra_per_pack_kobo: money(f.extra_per_pack), needs_address: f.needs_address === 'on', active: f.active === 'on', sort: Number(f.sort || 0) }
   if (!/^[a-z0-9-]{2,40}$/.test(v.id)) return { ok: false, error: 'Code must be 2–40 lowercase letters, numbers or dashes.' }
   if (!v.name || v.name.length > 100) return { ok: false, error: 'Name is required.' }
   if (Number.isNaN(v.fee_kobo)) return { ok: false, error: 'Fee must be 0 or more.' }
+  if (!Number.isInteger(v.included_packs) || v.included_packs < 0 || v.included_packs > 100000) return { ok: false, error: 'Packs covered must be a whole number, 0 or more.' }
+  if (Number.isNaN(v.extra_per_pack_kobo)) return { ok: false, error: 'Extra per pack must be 0 or more.' }
   if (!Number.isInteger(v.sort)) return { ok: false, error: 'Order must be a whole number.' }
   return { ok: true, value: v }
 }

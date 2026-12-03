@@ -9,3 +9,7 @@ export const lineTotal = (p: Priced, qty: number) => unitPrice(p, qty) * qty
 // New products start at a ₦1 placeholder: they're listed in the shop as "price coming soon" but can't be ordered until priced.
 export const PLACEHOLDER_KOBO = 100
 export const hasPrice = (p: Pick<Priced, 'price_kobo'>) => p.price_kobo > PLACEHOLDER_KOBO
+
+/** Delivery: the base fee covers up to `included_packs`; each pack above that adds `extra_per_pack_kobo` (0 = flat fee). */
+export type DeliveryRate = { fee_kobo: number; included_packs: number; extra_per_pack_kobo: number }
+export const deliveryFee = (z: DeliveryRate, packs: number) => z.fee_kobo + Math.max(0, packs - z.included_packs) * z.extra_per_pack_kobo
