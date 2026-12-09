@@ -3,6 +3,7 @@ import { Hono, type MiddlewareHandler } from 'hono'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { secureHeaders } from 'hono/secure-headers'
+import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import { pageHtml, productPage, robots, sitemap } from './seo.ts'
 import { productIdFromPath } from './slug.ts'
@@ -19,7 +20,23 @@ import { rateLimit } from './rateLimit.ts'
 export const app = new Hono()
 const PALMPAY_NOTIFY_PATH = '/api/palmpay/notify'
 const siteUrl = (c: { req: { url: string } }) => process.env.SITE_URL ?? new URL(c.req.url).origin
-app.use(secureHeaders())
+// Content Security Policy: the browser runs only the site's own script and loads nothing from other sites, so even an
+// injected <script> would not run, and no other site can show these pages in a frame (clickjacking). Product photos
+// may be https links. Admin pages carry small inline scripts of their own, so they also allow inline scripts.
+const csp = (inlineScripts: boolean) => secureHeaders({
+  contentSecurityPolicy: {
+    defaultSrc: ["'self'"], scriptSrc: inlineScripts ? ["'self'", "'unsafe-inline'"] : ["'self'"],
+    styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'data:', 'blob:', 'https:'], fontSrc: ["'self'", 'data:'],
+    connectSrc: ["'self'"], objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"], frameAncestors: ["'none'"],
+  },
+  xFrameOptions: 'DENY', referrerPolicy: 'strict-origin-when-cross-origin',
+})
+const siteHeaders = csp(false), adminHeaders = csp(true)
+app.use((c, next) => (c.req.path === '/admin' || c.req.path.startsWith('/admin/') ? adminHeaders : siteHeaders)(c, next))
+// Size caps, so oversized requests are refused before they are read: JSON is small; admin photo uploads are up to 3 MB.
+const tooLarge = (c: { json: (b: object, s: 413) => Response }) => c.json({ error: 'Request too large.' }, 413)
+app.use('/api/*', bodyLimit({ maxSize: 100 * 1024, onError: tooLarge }))
+app.use('/admin/*', bodyLimit({ maxSize: 5 * 1024 * 1024, onError: c => c.text('Upload too large (over 5 MB).', 413) }))
 
 // Cross-site protection for the login cookie: other websites can't send JSON here without a CORS preflight,
 // which this server never approves. So every API POST must be JSON (PalmPay's notification is checked by signature).

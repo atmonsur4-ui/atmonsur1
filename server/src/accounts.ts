@@ -6,7 +6,7 @@ import { sql, type OrderItemRow, type OrderRow } from './db.ts'
 import { sendEmail } from './notify.ts'
 import { site } from './seo.ts'
 import { hashPassword, randomToken, sha256, verifyPassword } from './passwords.ts'
-import { overLimit, rateLimit } from './rateLimit.ts'
+import { rateLimit, tooManyAttempts } from './rateLimit.ts'
 import { checkPassword, normaliseEmail, parseAddress, parseProfile, parseSignup } from './validate.ts'
 
 export type CustomerRow = {
@@ -98,7 +98,7 @@ const DUMMY_HASH = await hashPassword(randomToken())
 accounts.post('/login', rateLimit(10), async c => {
   const b = await body(c)
   const email = normaliseEmail(b.email), password = typeof b.password === 'string' ? b.password : ''
-  if (overLimit(`login|${email}`, 8, 15 * 60_000)) return c.json({ error: 'Too many attempts for this account. Wait 15 minutes or reset your password.' }, 429)
+  if (await tooManyAttempts(`login|${email}`, 8, 15 * 60_000)) return c.json({ error: 'Too many attempts for this account. Wait 15 minutes or reset your password.' }, 429)
   const [customer] = await sql<CustomerRow[]>`select * from customers where email = ${email}`
   const ok = await verifyPassword(password, customer?.password_hash ?? DUMMY_HASH)
   if (!customer || !ok) return c.json({ error: 'Email or password is incorrect.' }, 401)
@@ -115,7 +115,7 @@ accounts.post('/logout', async c => {
 
 accounts.post('/forgot', rateLimit(5), async c => {
   const email = normaliseEmail((await body(c)).email)
-  if (!overLimit(`forgot|${email}`, 3, 60 * 60_000)) {
+  if (!(await tooManyAttempts(`forgot|${email}`, 3, 60 * 60_000))) {
     const [customer] = await sql<CustomerRow[]>`select * from customers where email = ${email}`
     if (customer) await emailToken(customer, 'reset')
   }
@@ -144,7 +144,7 @@ accounts.post('/verify', rateLimit(10), async c => {
 accounts.post('/resend-verification', signedIn, async c => {
   const customer = c.get('customer')
   if (customer.email_verified_at) return c.json({ ok: true })
-  if (overLimit(`verify|${customer.id}`, 3, 60 * 60_000)) return c.json({ error: 'Please wait a while before asking again.' }, 429)
+  if (await tooManyAttempts(`verify|${customer.id}`, 3, 60 * 60_000)) return c.json({ error: 'Please wait a while before asking again.' }, 429)
   return c.json({ ok: true, sent: await emailToken(customer, 'verify') })
 })
 
@@ -158,7 +158,7 @@ accounts.post('/profile', signedIn, async c => {
 accounts.post('/password', signedIn, async c => {
   const b = await body(c)
   const customer = c.get('customer')
-  if (overLimit(`password|${customer.id}`, 5, 15 * 60_000)) return c.json({ error: 'Too many attempts. Please wait 15 minutes.' }, 429)
+  if (await tooManyAttempts(`password|${customer.id}`, 5, 15 * 60_000)) return c.json({ error: 'Too many attempts. Please wait 15 minutes.' }, 429)
   if (!(await verifyPassword(String(b.current ?? ''), customer.password_hash))) return c.json({ error: 'Your current password is incorrect.' }, 400)
   const pw = checkPassword(b.password)
   if (pw) return c.json({ error: pw }, 400)
@@ -266,7 +266,7 @@ accounts.post('/logout-everywhere', signedIn, async c => {
 /** Deletes the account (saved addresses, favourites and sessions go with it). Past orders are kept for the shop's records, unlinked. */
 accounts.post('/delete', signedIn, async c => {
   const customer = c.get('customer')
-  if (overLimit(`delete|${customer.id}`, 5, 15 * 60_000)) return c.json({ error: 'Too many attempts. Please wait 15 minutes.' }, 429)
+  if (await tooManyAttempts(`delete|${customer.id}`, 5, 15 * 60_000)) return c.json({ error: 'Too many attempts. Please wait 15 minutes.' }, 429)
   if (!(await verifyPassword(String((await body(c)).password ?? ''), customer.password_hash))) return c.json({ error: 'Your password is incorrect.' }, 400)
   await sql`delete from customers where id = ${customer.id}`
   deleteCookie(c, COOKIE, { path: '/' })

@@ -6,10 +6,10 @@ import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie'
 import { csrf } from 'hono/csrf'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { sql } from './db.ts'
-import { naira } from './notify.ts'
+import { naira, notifyOwner } from './notify.ts'
 import { deliveryFee, PLACEHOLDER_KOBO, type DeliveryRate } from './pricing.ts'
 import { getOrder } from './orders.ts'
-import { clientIp, overLimit } from './rateLimit.ts'
+import { clientIp, tooManyAttempts } from './rateLimit.ts'
 import { imageType, MAX_IMAGE_BYTES, ownImage, parseCategoryForm, parseProductForm, parseZoneForm, UPLOADED_IMAGE } from './validate.ts'
 
 export const admin = new Hono()
@@ -45,7 +45,7 @@ admin.get('/login', async c => (await signedIn(c)) ? c.redirect('/admin') : c.ht
 admin.post('/login', async c => {
   const form = await c.req.parseBody()
   const next = safeNext(form.next)
-  if (overLimit(`admin-login|${clientIp(c)}`, 10, 15 * 60_000)) return c.html(loginPage({ next, error: 'Too many attempts. Please wait 15 minutes and try again.' }), 429)
+  if (await tooManyAttempts(`admin-login|${clientIp(c)}`, 10, 15 * 60_000)) return c.html(loginPage({ next, error: 'Too many attempts. Please wait 15 minutes and try again.' }), 429)
   const userOk = sameText(String(form.username ?? '').trim(), adminUser())
   const passOk = sameText(String(form.password ?? ''), adminPassword())
   if (!userOk || !passOk) return c.html(loginPage({ next, error: 'Username or password is incorrect.' }), 401)
@@ -53,6 +53,10 @@ admin.post('/login', async c => {
     httpOnly: true, sameSite: 'Lax', path: '/admin', maxAge: SESSION_HOURS * 3600,
     secure: (process.env.SITE_URL ?? new URL(c.req.url).origin).startsWith('https://'),
   })
+  // A sign-in the owner didn't make is the first sign of a stolen password, so every one is reported.
+  await notifyOwner('Admin sign-in to Atmonsur Store', `Someone signed in to the store admin at ${new Date().toUTCString()} from IP address ${clientIp(c)}.
+
+If this wasn't you or your staff, change ADMIN_PASSWORD in Vercel and redeploy straight away: that signs everyone out.`).catch(console.error)
   return c.redirect(next)
 })
 

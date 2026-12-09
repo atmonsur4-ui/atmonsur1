@@ -138,6 +138,82 @@ async function replaceDemoCatalogue(tx: Tx) {
   console.log('Replaced the demo products with the Atmonsur range')
 }
 
+// The owner's price list of Dec 2026 (naira per carton or pack). Each row: the product's name, its price, and optionally
+// old names it may have under (renamed to the new name), a pack size, and how to create it if the store doesn't have it
+// ([category, illustration, colour, a product whose category it joins, photo]). One price, no bulk discount yet.
+type PriceRow = { name: string; naira: number; from?: string[]; pack?: string; add?: [string, string, string, string, string?] }
+const PRICES_V1: PriceRow[] = [
+  { name: 'Creviva Milk', naira: 22000, from: ['Creviva Products'] },
+  { name: 'Creviva NDC', naira: 15500, add: [D, 'carton', '#6b3e26', 'Creviva Milk'] },
+  { name: 'Creviva Choco', naira: 19000, add: [D, 'carton', '#4a2a1a', 'Creviva Milk'] },
+  { name: 'Original Garri Ijebu', naira: 22500 },
+  { name: 'Kivo Garri Mix 3 in 1 100g', naira: 11400, from: ['Kivo Garri Mix 3 in 1'] },
+  { name: 'Kivo Garri Mix 3 in 1 50g', naira: 9400, pack: 'Carton · 50g sachets', add: [D, 'carton', '#8a5a2b', 'Kivo Garri Mix 3 in 1 100g'] },
+  { name: 'Kivo Good Time Creamer', naira: 15200 },
+  { name: 'Chikki Chicken Noodles 100g', naira: 10900 },
+  { name: 'Chikki Chicken Noodles 70g', naira: 7900 },
+  { name: 'Indomie Indomitables +2', naira: 9400, from: ['Indomie Chicken Noodles (Indomitables) 70g'] },
+  { name: 'Indomie Indomitables +4', naira: 9600, pack: 'Carton · 70g packs', add: [N, 'pack', '#f6c90e', 'Indomie Indomitables +2', 'indomie-chicken'] },
+  { name: 'Indomie Onion Chicken Noodles 70g', naira: 10500 },
+  { name: 'Indomie Oriental Noodles', naira: 9600, pack: 'Carton', add: [N, 'pack', '#e8590c', 'Indomie Onion Chicken Noodles 70g'] },
+  { name: 'Indomie Super Pack', naira: 14600, pack: 'Carton', add: [N, 'pack', '#f6c90e', 'Indomie Onion Chicken Noodles 70g'] },
+  { name: 'Indomie Chicken Peppersoup Noodles 70g', naira: 9600 },
+  { name: 'Checkers Crunchy Peanuts', naira: 7200 },
+  { name: 'Sonia Tomato Mix 1.1kg', naira: 30000 },
+  { name: 'American Cola 60cl', naira: 3700 },
+  { name: 'Pepsi 60cl', naira: 4400 },
+  { name: '7up 60cl', naira: 4400 },
+  { name: 'Teem 60cl', naira: 4400, pack: 'Pack · 60cl bottles', add: [B, 'bottle', '#2f9e44', 'Pepsi 60cl'] },
+  { name: 'Fearless Energy Drink 500ml', naira: 4500 },
+  { name: 'Fearless Energy Drink 350ml', naira: 3100 },
+  { name: 'Supa Komando Energy Drink 50cl', naira: 4500 },
+  { name: 'Supa Komando Energy Drink 30cl', naira: 3100 },
+  { name: 'Maltina Pet', naira: 5400, pack: 'Pack · PET bottles', add: [B, 'bottle', '#7a4a12', 'Pepsi 60cl'] },
+  { name: 'Nutri Milk', naira: 5400, pack: 'Pack', add: [B, 'bottle', '#c2185b', 'Pepsi 60cl'] },
+  { name: 'Reaktor Dark Power Energy Drink 50cl', naira: 4000 },
+  { name: 'Bigi Water', naira: 1600, from: ['Bigi Products'], pack: 'Pack' },
+  { name: 'Imperial Water', naira: 1400, pack: 'Pack', add: [B, 'bottle', '#3796df', 'Pepsi 60cl'] },
+  { name: 'Auntie B Spaghetti (Slim & Fat)', naira: 14500, from: ['Auntie B Spaghetti 500g'] },
+  { name: 'Golden Penny Spaghetti', naira: 18500, pack: 'Carton', add: [F, 'pack', '#c9a227', 'Auntie B Spaghetti (Slim & Fat)'] },
+  { name: 'Hypo Multipurpose Bleach 75ml (sachets)', naira: 8000, from: ['Hypo Multipurpose Bleach (sachets)'] },
+  { name: 'Hypo Toilet Cleaner 60ml', naira: 9200, pack: 'Carton · 60ml', add: [C, 'cleaner', '#2b8a3e', 'Hypo Toilet Cleaner 450ml'] },
+  { name: 'Hypo Toilet Cleaner 450ml', naira: 24000, pack: 'Shrinkwrap · 12 × 450ml' },
+  { name: 'Hypo Toilet Cleaner 725ml', naira: 36000, pack: 'Shrinkwrap · 12 × 725ml' },
+  { name: 'Hypo Toilet Cleaner 1.5L', naira: 26000, add: [C, 'cleaner', '#2b8a3e', 'Hypo Toilet Cleaner 450ml'] },
+  { name: 'Leya Non Dairy Milk', naira: 45000 },
+]
+const RICE_NAIRA = 60000 // "all bags of rice"
+
+/**
+ * Once per database: applies the owner's price list. Renames products to the list's names, sets each price (bulk price
+ * the same, so no discount until the owner sets one), adds products the store didn't have, and prices every rice bag.
+ * Runs once, so a price the owner changes in admin afterwards is never overwritten.
+ */
+async function applyPrices(tx: Tx) {
+  if (await doneOnce(tx, 'prices_v1')) return
+  const find = async (name: string) => (await tx<{ id: number; category: string }[]>`select id, category from products where lower(name) = lower(${name})`)[0]
+  for (const r of PRICES_V1) {
+    const kobo = r.naira * 100
+    let p = await find(r.name)
+    for (const old of r.from ?? []) {
+      if (p) break
+      const o = await find(old)
+      if (o) { await tx`update products set name = ${r.name} where id = ${o.id}`; p = o }
+    }
+    if (p) {
+      await tx`update products set price_kobo = ${kobo}, bulk_price_kobo = ${kobo}, pack = coalesce(${r.pack ?? null}, pack) where id = ${p.id}`
+    } else if (r.add) {
+      const [fallback, art_kind, color, like, photo] = r.add
+      const category = (await find(like))?.category ?? fallback // follows a renamed category, e.g. Cleaning → Sanitation Supplies
+      await tx`insert into categories (name) values (${category}) on conflict do nothing`
+      await tx`insert into products ${tx({ name: r.name, category, pack: r.pack ?? 'Carton', price_kobo: kobo, bulk_price_kobo: kobo,
+        bulk_min_qty: 5, art_kind, color, active: true, sort: 100, image_url: photo ? `/products/${photo}.jpg` : null })}`
+    }
+  }
+  await tx`update products set price_kobo = ${RICE_NAIRA * 100}, bulk_price_kobo = ${RICE_NAIRA * 100} where name ilike '%rice%' and art_kind = 'bag'`
+  await markDone(tx, 'prices_v1')
+}
+
 /** Once per database: lists the products that were hidden drafts (never priced) in the shop as "price coming soon". */
 async function showUnpriced(tx: Tx) {
   if (await doneOnce(tx, 'show_unpriced_v1')) return
@@ -171,6 +247,7 @@ export async function migrate() {
     await applyRenames(tx)
     await addRange(tx)
     await showUnpriced(tx)
+    await applyPrices(tx)
   })
 }
 

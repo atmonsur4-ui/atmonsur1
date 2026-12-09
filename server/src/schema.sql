@@ -169,3 +169,7 @@ update customers set delivery_zone = null, address = null, city = null where del
 
 -- Pay-on-delivery was replaced by pay-before-delivery (bank transfer).
 update orders set payment_method = 'transfer' where payment_method = 'on_delivery';
+
+-- Password-guarding attempt counts, shared by every server instance (see rateLimit.ts). Keys are sha256 hashes.
+create table if not exists auth_attempts (key_hash text not null, at timestamptz not null default now());
+create index if not exists auth_attempts_key_at on auth_attempts (key_hash, at);
