@@ -81,6 +81,11 @@ const RENAMES: [key: string, from: string, to: string, category: string][] = [
   ['rename_v2_checkers', 'Checkers Peanut', 'Checkers Crunchy Peanuts', D],
   ['rename_v2_chikki', 'Chikki Chicken Noodles', 'Chikki Chicken Noodles 70g', N],
   ['rename_v2_hypo', 'Hypo Bleach & Cleaner', 'Hypo Multipurpose Bleach (sachets)', C],
+  // In case the first price list already ran with the short names.
+  ['rename_v3_indomie2', 'Indomie Indomitables +2', 'Indomie Indomitables + 2 Bonus Pieces', N],
+  ['rename_v3_indomie4', 'Indomie Indomitables +4', 'Indomie Indomitables + 4 Bonus Pieces', N],
+  ['rename_v4_indomie2', 'Indomie Indomitables + 2 Bonus Packs', 'Indomie Indomitables + 2 Bonus Pieces', N],
+  ['rename_v4_indomie4', 'Indomie Indomitables + 4 Bonus Packs', 'Indomie Indomitables + 4 Bonus Pieces', N],
 ]
 
 type Tx = postgres.TransactionSql
@@ -152,8 +157,8 @@ const PRICES_V1: PriceRow[] = [
   { name: 'Kivo Good Time Creamer', naira: 15200 },
   { name: 'Chikki Chicken Noodles 100g', naira: 10900 },
   { name: 'Chikki Chicken Noodles 70g', naira: 7900 },
-  { name: 'Indomie Indomitables +2', naira: 9400, from: ['Indomie Chicken Noodles (Indomitables) 70g'] },
-  { name: 'Indomie Indomitables +4', naira: 9600, pack: 'Carton · 70g packs', add: [N, 'pack', '#f6c90e', 'Indomie Indomitables +2', 'indomie-chicken'] },
+  { name: 'Indomie Indomitables + 2 Bonus Pieces', naira: 9400, from: ['Indomie Chicken Noodles (Indomitables) 70g'] },
+  { name: 'Indomie Indomitables + 4 Bonus Pieces', naira: 9600, pack: 'Carton · 70g packs', add: [N, 'pack', '#f6c90e', 'Indomie Indomitables + 2 Bonus Pieces', 'indomie-chicken'] },
   { name: 'Indomie Onion Chicken Noodles 70g', naira: 10500 },
   { name: 'Indomie Oriental Noodles', naira: 9600, pack: 'Carton', add: [N, 'pack', '#e8590c', 'Indomie Onion Chicken Noodles 70g'] },
   { name: 'Indomie Super Pack', naira: 14600, pack: 'Carton', add: [N, 'pack', '#f6c90e', 'Indomie Onion Chicken Noodles 70g'] },
