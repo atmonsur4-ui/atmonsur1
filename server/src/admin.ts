@@ -32,7 +32,9 @@ async function signedIn(c: Context) {
 
 admin.use('*', async (c, next) => { await next(); c.header('Cache-Control', 'no-store'); c.header('X-Robots-Tag', 'noindex') })
 // The login cookie is sent automatically, so reject form posts that come from other websites.
-admin.use('*', csrf({ origin: (origin, c) => origin === (process.env.SITE_URL ?? new URL(c.req.url).origin) }))
+// Accept the address admin was opened on (atmonsurltd.com or www.atmonsurltd.com alike) or SITE_URL: another website's
+// page can never send its origin as ours, so this still blocks cross-site form posts.
+admin.use('*', csrf({ origin: (origin, c) => origin === new URL(c.req.url).origin || origin === process.env.SITE_URL?.replace(/\/+$/, '') }))
 admin.use('*', async (c, next) => {
   if (adminPassword().length < 12) return c.html(loginPage({ setup: true }), 503)
   if (c.req.path === '/admin/login' || (await signedIn(c))) return next()

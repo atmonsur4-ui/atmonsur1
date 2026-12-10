@@ -22,6 +22,9 @@ export function pageHtml(meta?: Meta) {
   const set = (html: string, attr: string, value: string) =>
     html.replace(new RegExp(`(<meta ${attr} content=")[^"]*`), (_, start) => start + esc(value))
   let html = indexHtml()
+  // Vercel Web Analytics: page views, visitors, top pages and referrers. The script is served by Vercel itself (same
+  // origin, so the Content Security Policy allows it) and follows the single-page app's page changes on its own.
+  if (process.env.VERCEL) html = html.replace('</head>', '<script defer src="/_vercel/insights/script.js"></script></head>')
   html = set(html, 'property="og:image"', meta?.image ?? `${site()}/og-image.jpg`) // previews need a full address
   if (!meta) return html
   html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(meta.title)}</title>`)
