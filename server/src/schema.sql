@@ -173,3 +173,7 @@ update orders set payment_method = 'transfer' where payment_method = 'on_deliver
 -- Password-guarding attempt counts, shared by every server instance (see rateLimit.ts). Keys are sha256 hashes.
 create table if not exists auth_attempts (key_hash text not null, at timestamptz not null default now());
 create index if not exists auth_attempts_key_at on auth_attempts (key_hash, at);
+
+-- Delivery tracking: when an order left the store (or was ready for pickup) and when the customer received it.
+alter table orders add column if not exists dispatched_at timestamptz;
+alter table orders add column if not exists delivered_at timestamptz;

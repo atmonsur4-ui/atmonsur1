@@ -286,3 +286,12 @@ a.overview-link:hover{border-color:var(--navy)}
 @media(max-width:900px){.about-intro,.about-visit{grid-template-columns:1fr;gap:32px}.about-facts>.shell,.about-cards{grid-template-columns:repeat(2,1fr)}.about-cards.three,.about-how ol{grid-template-columns:1fr}
   .about-facts>.shell>div{border-left:0;padding-left:0}.about-photo{order:-1}}
 @media(max-width:600px){.about-cards{grid-template-columns:1fr}.about-facts b{font-size:21px}.about-facts>.shell>div{padding:20px 12px 20px 0}}
+
+/* Order tracker on the customer's order page */
+.tracker{list-style:none;padding:0;margin:20px 0 28px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tracker li{display:flex;flex-direction:column;gap:8px;font-size:14px;font-weight:600;color:#68768b;padding-top:12px;border-top:4px solid #e3e8ee}
+.tracker li span{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#e3e8ee;color:#566378;font-weight:800}
+.tracker li.done{color:var(--navy);border-top-color:#1fa26f}.tracker li.done span{background:#1fa26f;color:#fff}
+.tracker li.now{color:var(--navy);border-top-color:var(--orange)}.tracker li.now span{background:var(--orange-btn);color:#fff}
+.tracker-cancelled{margin:20px 0;padding:14px 16px;border-radius:10px;background:#fdecea;color:#8a1c12}
+@media(max-width:600px){.tracker{grid-template-columns:1fr 1fr}}

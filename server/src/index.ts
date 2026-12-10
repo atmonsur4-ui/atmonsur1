@@ -145,6 +145,7 @@ app.get('/api/orders/:reference', rateLimit(30), async c => {
   // Only what the confirmation page needs; the unguessable reference is the customer's key to it.
   return c.json({
     reference: order.reference, status: order.status, payment_method: order.payment_method, first_name: order.customer_name.split(' ')[0], delivery: order.delivery_zone_name,
+    fulfilment: order.fulfilment, pickup: !order.address,
     items: order.items.map(i => ({ name: i.name, pack: i.pack, qty: i.qty, line_total_kobo: i.line_total_kobo })),
     subtotal_kobo: order.subtotal_kobo, delivery_fee_kobo: order.delivery_fee_kobo, total_kobo: order.total_kobo,
   })

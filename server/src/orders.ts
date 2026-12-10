@@ -1,5 +1,6 @@
 import { sql, type OrderItemRow, type OrderRow } from './db.ts'
-import { notifyOwner, naira } from './notify.ts'
+import { notifyOwner, naira, sendEmail } from './notify.ts'
+import { site } from './seo.ts'
 import { ORDER_STATUS } from './palmpay.ts'
 
 export async function getOrder(reference: string) {
@@ -28,6 +29,20 @@ export async function settleOrder(tx: PalmPayOrder) {
     where id = ${order.id} and status = 'pending' returning id`
   if (updated.length) await notifyNewOrder(order)
   return { ...order, status: updated.length ? ('paid' as const) : order.status }
+}
+
+/** Emails the customer when their order leaves the store (or is ready to collect) and when it has arrived. */
+export async function notifyCustomerFulfilment(order: NonNullable<Awaited<ReturnType<typeof getOrder>>>, fulfilment: 'dispatched' | 'delivered') {
+  const pickup = !order.address
+  const first = order.customer_name.split(' ')[0]
+  const subject = fulfilment === 'dispatched'
+    ? (pickup ? `Your Atmonsur order ${order.reference} is ready for pickup` : `Your Atmonsur order ${order.reference} is on the way`)
+    : (pickup ? `Thank you for collecting your Atmonsur order ${order.reference}` : `Your Atmonsur order ${order.reference} has been delivered`)
+  const line = fulfilment === 'dispatched'
+    ? (pickup ? 'Your order is packed and ready. Collect it from our store on Iraye Road, opposite Epe Grammar School. Please bring your order reference.'
+      : `Your order has left our store and is on its way to ${order.address}, ${order.city}. Please keep your phone on so our driver can reach you.`)
+    : 'Thank you for shopping with Atmonsur. We hope to serve you again soon.'
+  await sendEmail(order.email, subject, [`Hello ${first},`, '', line, '', `Track your order: ${site()}/order?reference=${order.reference}`, '', 'Atmonsur Multiglobal Resources Ltd'].join('\n'))
 }
 
 /** Emails the owner a new order: paid online, or placed and awaiting the customer's bank transfer. */

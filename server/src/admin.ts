@@ -8,7 +8,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { sql } from './db.ts'
 import { naira, notifyOwner } from './notify.ts'
 import { deliveryFee, PLACEHOLDER_KOBO, type DeliveryRate } from './pricing.ts'
-import { getOrder } from './orders.ts'
+import { getOrder, notifyCustomerFulfilment } from './orders.ts'
 import { clientIp, tooManyAttempts } from './rateLimit.ts'
 import { imageType, MAX_IMAGE_BYTES, ownImage, parseCategoryForm, parseProductForm, parseZoneForm, UPLOADED_IMAGE } from './validate.ts'
 
@@ -100,6 +100,8 @@ const STYLE = html`<style>
   .filters{display:flex;gap:6px;flex-wrap:wrap}.filters a{padding:6px 12px;border-radius:16px;background:#fff;border:1px solid var(--line);text-decoration:none;color:var(--ink);font-size:14px}
   .filters a[aria-current=page]{background:var(--navy);color:#fff;border-color:var(--navy)}
   .inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.inline select{width:auto}.inline button{margin:0}
+  .quick{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 20px}.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:var(--navy);color:#fff;font-weight:700;text-decoration:none}.btn.light{background:#fff;color:var(--navy);border:1px solid var(--line)}
+  h2 .count{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border-radius:999px;background:var(--navy);color:#fff;font-size:14px;vertical-align:middle;margin-left:6px}
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:28px}
   .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;text-decoration:none;color:inherit;display:block}
   a.stat:hover{border-color:var(--navy2);box-shadow:0 6px 18px #0b21440f}
@@ -161,38 +163,49 @@ const back = (path: string, msg: string) => `${path}${path.includes('?') ? '&' :
 admin.get('/', async c => {
   const lagosStart = (unit: 'day' | 'month') => sql`(date_trunc(${unit}, now() at time zone 'Africa/Lagos') at time zone 'Africa/Lagos')`
   const [s] = await sql`select
-      count(*) filter (where fulfilment = 'new' and status = 'paid')::int as to_fulfil,
-      count(*) filter (where fulfilment = 'dispatched' and status <> 'failed')::int as on_the_way,
       coalesce(sum(total_kobo) filter (where status = 'paid' and paid_at >= ${lagosStart('day')}), 0)::bigint as today,
       count(*) filter (where status = 'paid' and paid_at >= ${lagosStart('day')})::int as today_orders,
       coalesce(sum(total_kobo) filter (where status = 'paid' and paid_at >= ${lagosStart('month')}), 0)::bigint as month,
-      count(*) filter (where status = 'paid' and paid_at >= ${lagosStart('month')})::int as month_orders,
-      coalesce(sum(total_kobo) filter (where payment_method = 'transfer' and status = 'pending' and fulfilment <> 'cancelled'), 0)::bigint as awaiting,
-      count(*) filter (where payment_method = 'transfer' and status = 'pending' and fulfilment <> 'cancelled')::int as awaiting_orders
+      count(*) filter (where status = 'paid' and paid_at >= ${lagosStart('month')})::int as month_orders
     from orders`
   const [{ enquiries }] = await sql`select count(*)::int as enquiries from enquiries where not handled`
-  const [{ products, drafts }] = await sql`select count(*) filter (where active)::int as products, count(*) filter (where active and price_kobo <= ${PLACEHOLDER_KOBO})::int as drafts from products`
-  const recent = await sql`select * from orders where (status = 'paid' or (payment_method = 'transfer' and status = 'pending'))
-    and fulfilment in ('new', 'dispatched') order by created_at desc limit 8`
+  const [p] = await sql`select count(*)::int as total, count(*) filter (where active and price_kobo > ${PLACEHOLDER_KOBO})::int as on_sale,
+      count(*) filter (where active and price_kobo <= ${PLACEHOLDER_KOBO})::int as no_price, count(*) filter (where not active)::int as hidden,
+      count(*) filter (where image_url is null)::int as no_photo from products`
+  // The three jobs on the dashboard, each with the button that finishes it.
+  const orders = (where: ReturnType<typeof sql>) => sql`select o.*, (select coalesce(sum(qty), 0)::int from order_items i where i.order_id = o.id) as packs
+    from orders o where ${where} order by created_at limit 50`
+  const toPack = await orders(sql`status = 'paid' and fulfilment = 'new'`)
+  const onTheWay = await orders(sql`status = 'paid' and fulfilment = 'dispatched'`)
+  const awaiting = await orders(sql`payment_method = 'transfer' and status = 'pending' and fulfilment <> 'cancelled'`)
   const stat = (href: string, label: string, value: string, sub: string, alert = false) =>
     html`<a class="stat ${alert ? 'alert' : ''}" href="${href}"><small>${label}</small><b>${value}</b><span>${sub}</span></a>`
+  const who = (o: Record<string, any>) => html`<td><a href="/admin/orders/${o.reference}"><b>${o.customer_name}</b></a><br><a href="tel:${o.phone}">${o.phone}</a></td>
+    <td>${o.address ? html`${o.address}, ${o.city}<br><span class="muted">${o.delivery_zone_name}</span>` : html`<b>Pickup</b> at the store`}${o.notes ? html`<br><span class="muted">Note: ${o.notes}</span>` : ''}</td>
+    <td>${o.packs} pack${o.packs === 1 ? '' : 's'}<br><span class="muted">${naira(o.total_kobo)}</span></td>`
+  const act = (o: Record<string, any>, to: string, label: string) => html`<form class="inline" method="post" action="/admin/orders/${o.reference}/fulfilment">
+    <input type="hidden" name="fulfilment" value="${to}"><input type="hidden" name="return" value="/admin"><button>${label}</button></form>`
+  const section = (title: string, hint: string, rows: Record<string, any>[], cells: (o: Record<string, any>) => unknown, empty: string) => html`
+    <h2>${title} <span class="count">${rows.length}</span></h2><p class="muted">${hint}</p>
+    <table><thead><tr><th>Customer</th><th>Deliver to</th><th>Order</th><th></th></tr></thead><tbody>
+    ${rows.length ? rows.map(o => html`<tr>${cells(o)}</tr>`) : html`<tr><td colspan="4" class="muted">${empty}</td></tr>`}</tbody></table>`
   return c.html(page('Dashboard', html`
-    ${drafts > 0 ? html`<p class="notice" style="background:#fff4e5;color:#7a4b00"><b>${drafts} product${drafts === 1 ? '' : 's'} without a price.</b> They show in the shop as "Price coming soon" and can't be ordered. Open each in <a href="/admin/products">Products</a> and set the pack size and prices.</p>` : ''}
+    <p class="quick"><a class="btn" href="/admin/products/new">+ Add a product</a><a class="btn light" href="/admin/products">Products &amp; prices</a><a class="btn light" href="/admin/delivery">Delivery fees</a><a class="btn light" href="/" target="_blank" rel="noopener">View shop ↗</a></p>
     <div class="stats">
-      ${stat('/admin/orders', 'To fulfil', String(s.to_fulfil), s.to_fulfil === 1 ? 'new order waiting' : 'new orders waiting', s.to_fulfil > 0)}
-      ${stat('/admin/orders?status=all', 'On the way', String(s.on_the_way), 'dispatched, not yet delivered')}
+      ${stat('/admin/products', 'Total products', String(p.total), `${p.on_sale} on sale · ${p.no_price} no price · ${p.hidden} hidden`, p.no_price > 0)}
       ${stat('/admin/orders?status=paid', 'Sales today', naira(Number(s.today)), `${s.today_orders} paid order${s.today_orders === 1 ? '' : 's'}`)}
       ${stat('/admin/orders?status=paid', 'Sales this month', naira(Number(s.month)), `${s.month_orders} paid order${s.month_orders === 1 ? '' : 's'}`)}
-      ${stat('/admin/orders?status=awaiting', 'Awaiting transfer', naira(Number(s.awaiting)), `${s.awaiting_orders} order${s.awaiting_orders === 1 ? '' : 's'} to check against your bank`, s.awaiting_orders > 0)}
-      ${stat('/admin/enquiries', 'New enquiries', String(enquiries), 'not yet handled', enquiries > 0)}
+      ${stat('/admin/enquiries', 'New enquiries', String(enquiries), 'not yet answered', enquiries > 0)}
     </div>
-    <h2>Orders needing attention</h2>
-    <table><thead><tr><th>Date</th><th>Customer</th><th>Delivery</th><th>Total</th><th>Payment</th><th>Fulfilment</th></tr></thead><tbody>
-    ${recent.length ? recent.map(o => html`<tr><td><a href="/admin/orders/${o.reference}">${when(o.created_at)}</a></td><td>${o.customer_name}<br><span class="muted">${o.phone}</span></td><td>${o.delivery_zone_name}</td><td>${naira(o.total_kobo)}</td>
-      <td><span class="pill ${o.status}">${o.status === 'pending' ? 'awaiting transfer' : o.status}</span></td><td><span class="pill ${o.fulfilment}">${o.fulfilment}</span></td></tr>`)
-      : html`<tr><td colspan="6" class="muted">Nothing waiting. New orders will appear here.</td></tr>`}
-    </tbody></table>
-    <p class="muted" style="margin-top:14px">${products} product${products === 1 ? '' : 's'} on sale · <a href="/admin/products/new">Add a product</a> · <a href="/admin/delivery">Delivery fees</a></p>
+    ${p.no_price > 0 ? html`<p class="notice" style="background:#fff4e5;color:#7a4b00"><b>${p.no_price} product${p.no_price === 1 ? '' : 's'} without a price</b> show as "Price coming soon" and can't be ordered. <a href="/admin/products">Set their prices</a>.</p>` : ''}
+    ${section('1. Check these bank transfers', 'Look in your bank for the reference and the exact amount. Press the button only when the money is there.', awaiting,
+      o => html`${who(o)}<td><b>${naira(o.total_kobo)}</b><br><span class="muted">Ref ${o.reference}</span>
+        <form class="inline" method="post" action="/admin/orders/${o.reference}/paid" data-confirm="Only confirm if ${naira(o.total_kobo)} with reference ${o.reference} is in your bank. Confirm payment?" onsubmit="return confirm(this.dataset.confirm)">
+        <input type="hidden" name="return" value="/admin"><button class="button-orange">Money received</button></form></td>`, 'No transfers to check.')}
+    ${section('2. Pack and send', 'These are paid. Pack them, then press the button when the order leaves (or is ready to collect). The customer gets an email.', toPack,
+      o => html`${who(o)}<td>${act(o, 'dispatched', o.address ? 'Sent out' : 'Ready for pickup')}</td>`, 'Nothing to pack right now.')}
+    ${section('3. On the way', 'Press the button once the customer has the goods.', onTheWay,
+      o => html`${who(o)}<td>${act(o, 'delivered', o.address ? 'Delivered' : 'Collected')}</td>`, 'Nothing out for delivery.')}
   `, c.req.query('msg')))
 })
 
@@ -236,17 +249,28 @@ admin.get('/orders/:reference', async c => {
 // Bank-transfer orders: the owner confirms the money arrived before releasing the goods.
 admin.post('/orders/:reference/paid', async c => {
   const ref = c.req.param('reference')
+  const form = await c.req.parseBody()
+  const to = form.return ? safeNext(form.return) : `/admin/orders/${ref}`
   const done = await sql`update orders set status = 'paid', paid_at = now()
     where reference = ${ref} and payment_method = 'transfer' and status = 'pending' returning id`
-  return c.redirect(back(`/admin/orders/${ref}`, done.length ? 'Marked as paid' : 'Error: this order can not be marked paid here'))
+  return c.redirect(back(to, done.length ? `Payment confirmed for ${ref}` : 'Error: this order can not be marked paid here'))
 })
 
 admin.post('/orders/:reference/fulfilment', async c => {
-  const { fulfilment } = await c.req.parseBody()
-  const ref = c.req.param('reference')
-  if (!['new', 'dispatched', 'delivered', 'cancelled'].includes(String(fulfilment))) return c.redirect(back(`/admin/orders/${ref}`, 'Error: unknown status'))
-  await sql`update orders set fulfilment = ${String(fulfilment)} where reference = ${ref}`
-  return c.redirect(back(`/admin/orders/${ref}`, 'Saved'))
+  const form = await c.req.parseBody()
+  const ref = c.req.param('reference'), f = String(form.fulfilment)
+  const to = form.return ? safeNext(form.return) : `/admin/orders/${ref}`
+  if (!['new', 'dispatched', 'delivered', 'cancelled'].includes(f)) return c.redirect(back(to, 'Error: unknown status'))
+  const order = await getOrder(ref)
+  if (!order) return c.notFound()
+  // The one rule that matters most: goods never leave before the money is confirmed.
+  if ((f === 'dispatched' || f === 'delivered') && order.status !== 'paid') return c.redirect(back(to, `Error: ${ref} is not paid yet. Confirm the payment before sending goods.`))
+  await sql`update orders set fulfilment = ${f},
+    dispatched_at = case when ${f} in ('dispatched', 'delivered') then coalesce(dispatched_at, now()) else dispatched_at end,
+    delivered_at = case when ${f} = 'delivered' then now() else delivered_at end where reference = ${ref}`
+  if ((f === 'dispatched' || f === 'delivered') && f !== order.fulfilment) await notifyCustomerFulfilment(order, f).catch(console.error)
+  const label = { new: 'moved back to To pack', dispatched: order.address ? 'marked as sent out' : 'marked ready for pickup', delivered: order.address ? 'marked delivered' : 'marked collected', cancelled: 'cancelled' }[f]
+  return c.redirect(back(to, `${order.customer_name}'s order ${label}`))
 })
 
 // ---- Products ----

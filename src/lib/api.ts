@@ -9,6 +9,7 @@ export type Bank = { name: string; account_number: string; account_name: string 
 export type Catalogue = { categories: Category[]; products: Product[]; zones: Zone[]; payments: 'palmpay' | 'transfer'; bank: Bank | null }
 export type OrderSummary = {
   reference: string; status: 'pending' | 'paid' | 'failed'; payment_method: 'palmpay' | 'transfer'; first_name: string; delivery: string
+  fulfilment: 'new' | 'dispatched' | 'delivered' | 'cancelled'; pickup: boolean
   items: { name: string; pack: string; qty: number; line_total_kobo: number }[]
   subtotal_kobo: number; delivery_fee_kobo: number; total_kobo: number
 }
