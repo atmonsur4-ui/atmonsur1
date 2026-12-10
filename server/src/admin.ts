@@ -100,6 +100,7 @@ const STYLE = html`<style>
   .filters{display:flex;gap:6px;flex-wrap:wrap}.filters a{padding:6px 12px;border-radius:16px;background:#fff;border:1px solid var(--line);text-decoration:none;color:var(--ink);font-size:14px}
   .filters a[aria-current=page]{background:var(--navy);color:#fff;border-color:var(--navy)}
   .inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.inline select{width:auto}.inline button{margin:0}
+  .switch{display:inline-flex;align-items:center;gap:8px;margin:0;padding:6px 12px 6px 6px;min-height:40px;border-radius:999px;background:#eef1f5;color:#566378;font-weight:700;white-space:nowrap}.switch span{width:38px;height:22px;border-radius:999px;background:#c5ced9;position:relative;flex:none}.switch span::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}.switch.on{background:#e3f5ec;color:#13633f}.switch.on span{background:#1fa26f}.switch.on span::after{left:19px}.switch:hover{background:#e2e7ee}.switch.on:hover{background:#d3efe1}
   .quick{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 20px}.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:var(--navy);color:#fff;font-weight:700;text-decoration:none}.btn.light{background:#fff;color:var(--navy);border:1px solid var(--line)}
   h2 .count{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border-radius:999px;background:var(--navy);color:#fff;font-size:14px;vertical-align:middle;margin-left:6px}
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:28px}
@@ -278,8 +279,8 @@ admin.get('/products', async c => {
   const products = await sql`select * from products order by sort, id`
   return c.html(page('Products', html`
     <p><a href="/admin/products/new">+ Add a product</a></p>
-    <table><thead><tr><th></th><th>Product</th><th>Category</th><th>Price</th><th>Bulk price</th><th>Shown on site</th></tr></thead><tbody>
-    ${products.map(p => html`<tr><td>${p.image_url ? html`<img class="thumb" src="${p.image_url}" alt="" loading="lazy">` : html`<span class="thumb empty" title="No photo yet">No photo</span>`}</td><td><a href="/admin/products/${p.id}">${p.name}</a><br><span class="muted">${p.pack}</span></td><td>${p.category}</td><td>${naira(p.price_kobo)}</td><td>${naira(p.bulk_price_kobo)} <span class="muted">from ${p.bulk_min_qty}</span></td><td>${p.active ? 'Yes' : html`<span class="pill failed">Hidden</span>`}</td></tr>`)}
+    <table><thead><tr><th></th><th>Product</th><th>Category</th><th>Price</th><th>Bulk price</th><th>On the website</th></tr></thead><tbody>
+    ${products.map(p => html`<tr id="p${p.id}"><td>${p.image_url ? html`<img class="thumb" src="${p.image_url}" alt="" loading="lazy">` : html`<span class="thumb empty" title="No photo yet">No photo</span>`}</td><td><a href="/admin/products/${p.id}">${p.name}</a><br><span class="muted">${p.pack}</span></td><td>${p.category}</td><td>${naira(p.price_kobo)}</td><td>${naira(p.bulk_price_kobo)} <span class="muted">from ${p.bulk_min_qty}</span></td><td><form method="post" action="/admin/products/${p.id}/visibility"><button class="switch ${p.active ? 'on' : ''}" role="switch" aria-checked="${p.active ? 'true' : 'false'}" aria-label="Show ${p.name} on the website"><span></span>${p.active ? 'Shown' : 'Hidden'}</button></form></td></tr>`)}
     </tbody></table>`, c.req.query('msg')))
 })
 
@@ -349,6 +350,13 @@ const productForm = async (p: Record<string, any> | null, error = '') => {
     </script>`, error ? `Error: ${error}` : '')
 }
 
+// One-click show/hide from the product list; returns to the same row.
+admin.post('/products/:id{[0-9]+}/visibility', async c => {
+  const id = Number(c.req.param('id'))
+  const [p] = await sql`update products set active = not active where id = ${id} returning name, active`
+  if (!p) return c.redirect(back('/admin/products', 'Error: that product no longer exists'))
+  return c.redirect(back('/admin/products', `${p.name} is now ${p.active ? 'shown on' : 'hidden from'} the website`) + `#p${id}`)
+})
 admin.get('/products/new', async c => c.html(await productForm(null)))
 admin.get('/products/:id{[0-9]+}', async c => {
   const [p] = await sql`select * from products where id = ${Number(c.req.param('id'))}`
