@@ -47,7 +47,7 @@ export async function productPage(id: number) {
   const path = productPath(p)
   const image = p.image_url?.startsWith('/') ? site() + p.image_url : p.image_url ?? undefined // uploaded photos are site-relative
   const description = p.description?.replace(/\s+/g, ' ').trim().slice(0, 300) // previews show one line
-    || (hasPrice(p) ? `${p.name}, ${p.pack}. ${naira(p.price_kobo)} per pack, or ${naira(p.bulk_price_kobo)} each from ${p.bulk_min_qty} packs. Order online from Atmonsur in Epe, Lagos.`
+    || (hasPrice(p) ? `${p.name}, ${p.pack}. ${naira(p.price_kobo)} per pack${p.bulk_price_kobo < p.price_kobo ? `, or ${naira(p.bulk_price_kobo)} each from ${p.bulk_min_qty} packs` : ''}. Order online from Atmonsur in Epe, Lagos, with delivery across Lagos or free pickup.`
       : `${p.name}, ${p.pack}. Price coming soon at Atmonsur in Epe, Lagos.`)
   return pageHtml({
     title: `${p.name} (${p.pack}) | Atmonsur Store`, description, path, image,

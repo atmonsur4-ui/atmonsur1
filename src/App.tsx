@@ -16,14 +16,15 @@ import { ProductPage } from './pages/ProductPage'
 import { Wholesale } from './pages/Wholesale'
 import { About } from './pages/About'
 
-const titles: Record<string, string> = { '/shop': 'Shop', '/wholesale': 'Bulk & wholesale', '/about': 'About us', '/contact': 'Contact us', '/checkout': 'Checkout', '/order': 'Your order', '/privacy': 'Privacy policy', '/terms': 'Terms & conditions', '/account': 'Your account', '/account/orders': 'Your orders', '/account/addresses': 'Saved addresses', '/account/favourites': 'Favourites', '/account/settings': 'Account settings', '/account/verify': 'Confirm email', '/account/reset': 'Reset password' }
+const titles: Record<string, string> = { '/shop': 'Shop all products', '/wholesale': 'Bulk & wholesale prices', '/about': 'About us', '/contact': 'Contact us', '/checkout': 'Checkout', '/order': 'Your order', '/privacy': 'Privacy policy', '/terms': 'Terms & conditions', '/account': 'Your account', '/account/orders': 'Your orders', '/account/addresses': 'Saved addresses', '/account/favourites': 'Favourites', '/account/settings': 'Account settings', '/account/verify': 'Confirm email', '/account/reset': 'Reset password' }
 
 function Page() {
   const { path, hash } = useLocation()
   const { announce } = useStore()
 
   useEffect(() => {
-    if (!path.startsWith('/product/')) document.title = `${titles[path] ? `${titles[path]} | ` : ''}Atmonsur Store` // product pages set their own
+    if (!path.startsWith('/product/')) document.title = path === '/' ? 'Atmonsur Store | Drinks, food and household essentials in Epe, Lagos' // same as the server's
+      : `${titles[path] ? `${titles[path]} | ` : ''}Atmonsur Store` // product pages set their own
     if (hash) document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth' })
     else window.scrollTo(0, 0)
   }, [path, hash])

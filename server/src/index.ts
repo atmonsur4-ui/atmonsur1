@@ -5,7 +5,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { secureHeaders } from 'hono/secure-headers'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
-import { pageHtml, productPage, robots, sitemap } from './seo.ts'
+import { pageHtml, productPage, robots, site, sitemap } from './seo.ts'
 import { productIdFromPath } from './slug.ts'
 import { migrate, sql, type PricedRow } from './db.ts'
 import { getOrder, notifyNewOrder, settleOrder, type PalmPayOrder } from './orders.ts'
@@ -194,7 +194,31 @@ app.route('/admin', admin)
 
 // The built website (npm run build → dist/). Hashed asset files never change, so browsers may cache them for a year.
 app.use('/assets/*', async (c, next) => { await next(); c.header('Cache-Control', 'public, max-age=31536000, immutable') })
-app.get('/', c => c.html(pageHtml())) // not the raw dist/index.html: the preview image needs a full address
+// Each main page gets its own title, description and canonical address, so Google doesn't treat them as duplicates.
+const PAGES: Record<string, { title: string; description: string }> = {
+  '/': { title: 'Atmonsur Store | Drinks, food and household essentials in Epe, Lagos',
+    description: 'Order drinks, noodles, rice and household essentials by the carton or pack from Atmonsur in Epe, Lagos. Retail, bulk and wholesale prices, delivery across Lagos or free store pickup.' },
+  '/shop': { title: 'Shop all products | Atmonsur Store',
+    description: 'Browse Atmonsur\'s full range with prices: soft drinks, energy drinks, water, noodles, rice, garri, seasoning, milk and cleaning products, sold by the carton or pack.' },
+  '/wholesale': { title: 'Bulk & wholesale prices | Atmonsur Store',
+    description: 'Bulk prices for shops, supermarkets, hotels and offices, and wholesale supply by the pallet, half truck or full truck from Atmonsur in Epe, Lagos. Request a quote online.' },
+  '/about': { title: 'About us | Atmonsur Store',
+    description: 'Atmonsur Multiglobal Resources Ltd supplies drinks, food and household essentials from our walk-in store in Epe, Lagos, at retail, bulk and wholesale prices, with delivery or free pickup.' },
+  '/contact': { title: 'Contact us | Atmonsur Store',
+    description: 'Call, WhatsApp or email Atmonsur, or visit our store on Iraye Road, opposite Epe Grammar School, Epe, Lagos. Ask about stock, prices, bulk orders and delivery.' },
+  '/privacy': { title: 'Privacy policy | Atmonsur Store', description: 'How Atmonsur Multiglobal Resources Ltd collects, uses and protects your information when you shop with us.' },
+  '/terms': { title: 'Terms & conditions | Atmonsur Store', description: 'The terms for ordering from Atmonsur: prices, payment before delivery, delivery and pickup, and returns.' },
+}
+// The business itself, for Google: links the website to the Atmonsur listing on Search and Maps.
+const business = () => ({
+  '@context': 'https://schema.org', '@type': ['WholesaleStore', 'GroceryStore'], '@id': `${site()}/#business`,
+  name: 'Atmonsur Multiglobal Resources Ltd', url: `${site()}/`, logo: `${site()}/favicon.png`, image: `${site()}/og-image.jpg`,
+  telephone: '+2349078432867', email: 'atmonsurmultiglobalresources@gmail.com', priceRange: '₦₦',
+  address: { '@type': 'PostalAddress', streetAddress: 'Iraye Road, opposite Epe Grammar School', addressLocality: 'Epe', addressRegion: 'Lagos', addressCountry: 'NG' },
+  areaServed: 'Lagos', contactPoint: { '@type': 'ContactPoint', telephone: '+2348158736211', contactType: 'customer service', areaServed: 'NG' },
+})
+const page = (path: string) => pageHtml({ path, ...PAGES[path], jsonLd: path === '/' ? business() : undefined })
+app.get('/', c => c.html(page('/'))) // not the raw dist/index.html: the preview image needs a full address
 app.get('/index.html', c => c.redirect('/', 301))
 app.use('/*', serveStatic({ root: './dist' }))
 // Product photos uploaded in admin. Each id's bytes never change, so browsers and Vercel's CDN may keep them for a year.
@@ -212,8 +236,7 @@ app.get('/product/*', async c => {
   const html = id ? await productPage(id) : null
   return html ? c.html(html) : c.html(pageHtml(), 404) // the app shows "no longer available"
 })
-app.get('/about', c => c.html(pageHtml({ path: '/about', title: 'About us | Atmonsur Store',
-  description: 'Atmonsur Multiglobal Resources Ltd supplies drinks, food and household essentials from our walk-in store in Epe, Lagos, at retail, bulk and wholesale prices, with delivery or free pickup.' })))
+for (const path of Object.keys(PAGES)) if (path !== '/') app.get(path, c => c.html(page(path)))
 app.get('*', c => c.html(pageHtml())) // every other path is a page of the single-page app
 
 app.onError((err, c) => {
