@@ -148,7 +148,7 @@ async function replaceDemoCatalogue(tx: Tx) {
 // ([category, illustration, colour, a product whose category it joins, photo]). One price, no bulk discount yet.
 type PriceRow = { name: string; naira: number; from?: string[]; pack?: string; add?: [string, string, string, string, string?] }
 const PRICES_V1: PriceRow[] = [
-  { name: 'Creviva Milk', naira: 22000, from: ['Creviva Products'] },
+  { name: 'Creviva Milk', naira: 22000, from: ['Creviva Products'], pack: 'Carton', add: [D, 'carton', '#6b3e26', 'Creviva NDC'] },
   { name: 'Creviva NDC', naira: 15500, add: [D, 'carton', '#6b3e26', 'Creviva Milk'] },
   { name: 'Creviva Choco', naira: 19000, add: [D, 'carton', '#4a2a1a', 'Creviva Milk'] },
   { name: 'Original Garri Ijebu', naira: 22500 },
@@ -176,7 +176,7 @@ const PRICES_V1: PriceRow[] = [
   { name: 'Maltina Pet', naira: 5400, pack: 'Pack · PET bottles', add: [B, 'bottle', '#7a4a12', 'Pepsi 60cl'] },
   { name: 'Nutri Milk', naira: 5400, pack: 'Pack', add: [B, 'bottle', '#c2185b', 'Pepsi 60cl'] },
   { name: 'Reaktor Dark Power Energy Drink 50cl', naira: 4000 },
-  { name: 'Bigi Water', naira: 1600, from: ['Bigi Products'], pack: 'Pack' },
+  { name: 'Bigi Water', naira: 1600, from: ['Bigi Products'], pack: 'Pack', add: [B, 'bottle', '#3796df', 'Pepsi 60cl'] },
   { name: 'Imperial Water', naira: 1400, pack: 'Pack', add: [B, 'bottle', '#3796df', 'Pepsi 60cl'] },
   { name: 'Auntie B Spaghetti (Slim & Fat)', naira: 14500, from: ['Auntie B Spaghetti 500g'] },
   { name: 'Golden Penny Spaghetti', naira: 18500, pack: 'Carton', add: [F, 'pack', '#c9a227', 'Auntie B Spaghetti (Slim & Fat)'] },
@@ -188,6 +188,31 @@ const PRICES_V1: PriceRow[] = [
   { name: 'Leya Non Dairy Milk', naira: 45000 },
 ]
 const RICE_NAIRA = 60000 // "all bags of rice"
+
+/** Creates a product from the price list, in the category of a related product (so it follows a renamed category). */
+async function insertPriced(tx: Tx, r: PriceRow) {
+  const [fallback, art_kind, color, like, photo] = r.add!
+  const kobo = r.naira * 100
+  const category = (await tx`select category from products where lower(name) = lower(${like})`)[0]?.category ?? fallback
+  await tx`insert into categories (name) values (${category}) on conflict do nothing`
+  await tx`insert into products ${tx({ name: r.name, category, pack: r.pack ?? 'Carton', price_kobo: kobo, bulk_price_kobo: kobo,
+    bulk_min_qty: 5, art_kind, color, active: true, sort: 100, image_url: photo ? `/products/${photo}.jpg` : null })}`
+}
+
+/**
+ * Once per database: adds price-list products that are still missing because the product they were meant to be renamed
+ * from had already been deleted (Creviva Milk, Bigi Water on the live store). Only adds; never changes existing products.
+ */
+async function addMissingPriced(tx: Tx) {
+  if (await doneOnce(tx, 'prices_v1_missing')) return
+  for (const r of PRICES_V1) {
+    if (!r.add) continue
+    const names = [r.name, ...(r.from ?? [])]
+    const [{ n }] = await tx`select count(*)::int as n from products where lower(name) in ${tx(names.map(x => x.toLowerCase()))}`
+    if (n === 0) await insertPriced(tx, r)
+  }
+  await markDone(tx, 'prices_v1_missing')
+}
 
 /**
  * Once per database: applies the owner's price list. Renames products to the list's names, sets each price (bulk price
@@ -207,13 +232,7 @@ async function applyPrices(tx: Tx) {
     }
     if (p) {
       await tx`update products set price_kobo = ${kobo}, bulk_price_kobo = ${kobo}, pack = coalesce(${r.pack ?? null}, pack) where id = ${p.id}`
-    } else if (r.add) {
-      const [fallback, art_kind, color, like, photo] = r.add
-      const category = (await find(like))?.category ?? fallback // follows a renamed category, e.g. Cleaning → Sanitation Supplies
-      await tx`insert into categories (name) values (${category}) on conflict do nothing`
-      await tx`insert into products ${tx({ name: r.name, category, pack: r.pack ?? 'Carton', price_kobo: kobo, bulk_price_kobo: kobo,
-        bulk_min_qty: 5, art_kind, color, active: true, sort: 100, image_url: photo ? `/products/${photo}.jpg` : null })}`
-    }
+    } else if (r.add) await insertPriced(tx, r)
   }
   await tx`update products set price_kobo = ${RICE_NAIRA * 100}, bulk_price_kobo = ${RICE_NAIRA * 100} where name ilike '%rice%' and art_kind = 'bag'`
   await markDone(tx, 'prices_v1')
@@ -253,6 +272,7 @@ export async function migrate() {
     await addRange(tx)
     await showUnpriced(tx)
     await applyPrices(tx)
+    await addMissingPriced(tx)
   })
 }
 
