@@ -1,5 +1,5 @@
 import { sql, type OrderItemRow, type OrderRow } from './db.ts'
-import { notifyOwner, naira, sendEmail } from './notify.ts'
+import { emailHtml, notifyOwner, naira, sendEmail } from './notify.ts'
 import { site } from './seo.ts'
 import { ORDER_STATUS } from './palmpay.ts'
 
@@ -42,7 +42,10 @@ export async function notifyCustomerFulfilment(order: NonNullable<Awaited<Return
     ? (pickup ? 'Your order is packed and ready. Collect it from our store on Iraye Road, opposite Epe Grammar School. Please bring your order reference.'
       : `Your order has left our store and is on its way to ${order.address}, ${order.city}. Please keep your phone on so our driver can reach you.`)
     : 'Thank you for shopping with Atmonsur. We hope to serve you again soon.'
-  await sendEmail(order.email, subject, [`Hello ${first},`, '', line, '', `Track your order: ${site()}/order?reference=${order.reference}`, '', 'Atmonsur Multiglobal Resources Ltd'].join('\n'))
+  const track = `${site()}/order?reference=${order.reference}`
+  await sendEmail(order.email, subject, [`Hello ${first},`, '', line, '', `Track your order: ${track}`, '', 'Atmonsur Multiglobal Resources Ltd'].join('\n'),
+    emailHtml({ heading: fulfilment === 'delivered' ? (pickup ? 'Thanks for collecting your order' : 'Your order has been delivered') : (pickup ? 'Your order is ready for pickup' : 'Your order is on the way'),
+      paragraphs: [`Hello ${first},`, line], button: { label: 'Track your order', url: track }, note: `Order reference: ${order.reference}` }))
 }
 
 /** Emails the owner a new order: paid online, or placed and awaiting the customer's bank transfer. */

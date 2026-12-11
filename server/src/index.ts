@@ -14,7 +14,7 @@ import { deliveryFee, PLACEHOLDER_KOBO, lineTotal, unitPrice, type DeliveryRate 
 import { parseCheckout, parseEnquiry, parseQuote, REFERENCE } from './validate.ts'
 import { newReference, notificationValid, palmpay, palmpayConfigured } from './palmpay.ts'
 import { admin } from './admin.ts'
-import { accounts, currentCustomer } from './accounts.ts'
+import { accounts, currentCustomer, googleConfigured } from './accounts.ts'
 import { rateLimit } from './rateLimit.ts'
 
 export const app = new Hono()
@@ -60,7 +60,7 @@ app.get('/api/catalogue', async c => {
   // Shown to customers paying by transfer; null until the owner sets the BANK_* variables.
   const bank = process.env.BANK_ACCOUNT_NUMBER
     ? { name: process.env.BANK_NAME ?? '', account_number: process.env.BANK_ACCOUNT_NUMBER, account_name: process.env.BANK_ACCOUNT_NAME ?? '' } : null
-  return c.json({ categories, products, zones, payments: palmpayConfigured() ? 'palmpay' : 'transfer', bank })
+  return c.json({ categories, products, zones, payments: palmpayConfigured() ? 'palmpay' : 'transfer', bank, google_login: googleConfigured() })
 })
 
 // Prices and delivery fees always come from the database here, never from the browser.
@@ -212,7 +212,7 @@ const PAGES: Record<string, { title: string; description: string }> = {
 // The business itself, for Google: links the website to the Atmonsur listing on Search and Maps.
 const business = () => ({
   '@context': 'https://schema.org', '@type': ['WholesaleStore', 'GroceryStore'], '@id': `${site()}/#business`,
-  name: 'Atmonsur Multiglobal Resources Ltd', url: `${site()}/`, logo: `${site()}/favicon.png`, image: `${site()}/og-image.jpg`,
+  name: 'Atmonsur Multiglobal Resources Ltd', url: `${site()}/`, logo: `${site()}/icon-512.png`, image: `${site()}/og-image.jpg`,
   telephone: '+2349078432867', email: 'atmonsurmultiglobalresources@gmail.com', priceRange: '₦₦',
   address: { '@type': 'PostalAddress', streetAddress: 'Iraye Road, opposite Epe Grammar School', addressLocality: 'Epe', addressRegion: 'Lagos', addressCountry: 'NG' },
   areaServed: 'Lagos', contactPoint: { '@type': 'ContactPoint', telephone: '+2348158736211', contactType: 'customer service', areaServed: 'NG' },

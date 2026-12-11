@@ -3,15 +3,15 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { sql, type OrderItemRow, type OrderRow } from './db.ts'
-import { sendEmail } from './notify.ts'
+import { emailHtml, sendEmail } from './notify.ts'
 import { site } from './seo.ts'
 import { hashPassword, randomToken, sha256, verifyPassword } from './passwords.ts'
 import { rateLimit, tooManyAttempts } from './rateLimit.ts'
-import { checkPassword, normaliseEmail, parseAddress, parseProfile, parseSignup } from './validate.ts'
+import { checkPassword, googleClaims, normaliseEmail, parseAddress, parseProfile, parseSignup } from './validate.ts'
 
 export type CustomerRow = {
   id: number; email: string; name: string; phone: string; password_hash: string; email_verified_at: Date | null
-  address: string | null; city: string | null; delivery_zone: string | null; created_at: Date
+  address: string | null; city: string | null; delivery_zone: string | null; created_at: Date; google_sub: string | null
 }
 
 const COOKIE = 'atm_session'
@@ -34,6 +34,7 @@ async function startSession(c: Context, customerId: number) {
 
 const publicCustomer = (c: CustomerRow) => ({
   name: c.name, email: c.email, phone: c.phone, email_verified: Boolean(c.email_verified_at), member_since: c.created_at,
+  has_password: c.password_hash !== '', google: Boolean(c.google_sub),
 })
 
 async function emailToken(customer: CustomerRow, purpose: 'verify' | 'reset') {
@@ -43,8 +44,12 @@ async function emailToken(customer: CustomerRow, purpose: 'verify' | 'reset') {
   await sql`insert into email_tokens ${sql({ token_hash: sha256(token), customer_id: customer.id, purpose, expires_at: new Date(Date.now() + hours * 36e5) })}`
   const link = `${site()}/account/${purpose}?token=${token}`
   return purpose === 'reset'
-    ? sendEmail(customer.email, 'Reset your Atmonsur Store password', `Hello ${customer.name},\n\nUse this link within 1 hour to choose a new password:\n${link}\n\nIf you didn't ask for this, you can ignore this email.`)
-    : sendEmail(customer.email, 'Confirm your email for Atmonsur Store', `Hello ${customer.name},\n\nPlease confirm your email address:\n${link}\n\nOnce confirmed, any earlier orders you placed with this email will also appear in your account.`)
+    ? sendEmail(customer.email, 'Reset your Atmonsur Store password', `Hello ${customer.name},\n\nUse this link within 1 hour to choose a new password:\n${link}\n\nIf you didn't ask for this, you can ignore this email.`,
+      emailHtml({ heading: 'Reset your password', paragraphs: [`Hello ${customer.name},`, 'We got a request to reset the password for your Atmonsur Store account. The link works for 1 hour.'],
+        button: { label: 'Choose a new password', url: link }, note: "Didn't ask for this? You can ignore this email; your password stays the same." }))
+    : sendEmail(customer.email, 'Confirm your email for Atmonsur Store', `Hello ${customer.name},\n\nPlease confirm your email address:\n${link}\n\nOnce confirmed, any earlier orders you placed with this email will also appear in your account.`,
+      emailHtml({ heading: 'Confirm your email', paragraphs: [`Hello ${customer.name},`, 'Welcome to Atmonsur Store! Please confirm your email address to finish setting up your account.'],
+        button: { label: 'Confirm my email', url: link }, note: 'Once confirmed, any earlier orders you placed with this email will also appear in your account.' }))
 }
 
 /** Single use: the token is deleted as it is redeemed. */
@@ -159,7 +164,8 @@ accounts.post('/password', signedIn, async c => {
   const b = await body(c)
   const customer = c.get('customer')
   if (await tooManyAttempts(`password|${customer.id}`, 5, 15 * 60_000)) return c.json({ error: 'Too many attempts. Please wait 15 minutes.' }, 429)
-  if (!(await verifyPassword(String(b.current ?? ''), customer.password_hash))) return c.json({ error: 'Your current password is incorrect.' }, 400)
+  // Google-only accounts have no password yet, so they can set one without a current password.
+  if (customer.password_hash !== '' && !(await verifyPassword(String(b.current ?? ''), customer.password_hash))) return c.json({ error: 'Your current password is incorrect.' }, 400)
   const pw = checkPassword(b.password)
   if (pw) return c.json({ error: pw }, 400)
   await sql`update customers set password_hash = ${await hashPassword(b.password as string)} where id = ${customer.id}`
@@ -267,8 +273,65 @@ accounts.post('/logout-everywhere', signedIn, async c => {
 accounts.post('/delete', signedIn, async c => {
   const customer = c.get('customer')
   if (await tooManyAttempts(`delete|${customer.id}`, 5, 15 * 60_000)) return c.json({ error: 'Too many attempts. Please wait 15 minutes.' }, 429)
-  if (!(await verifyPassword(String((await body(c)).password ?? ''), customer.password_hash))) return c.json({ error: 'Your password is incorrect.' }, 400)
+  const typed = String((await body(c)).password ?? '')
+  const confirmed = customer.password_hash === '' ? typed === 'DELETE' : await verifyPassword(typed, customer.password_hash) // Google-only: type DELETE
+  if (!confirmed) return c.json({ error: customer.password_hash === '' ? 'Type DELETE to confirm.' : 'Your password is incorrect.' }, 400)
   await sql`delete from customers where id = ${customer.id}`
   deleteCookie(c, COOKIE, { path: '/' })
   return c.json({ ok: true })
+})
+
+// ---- Sign in with Google (OpenID Connect, authorization code flow) ----
+const GOOGLE_COOKIE = 'atm_google'
+export const googleConfigured = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
+const googleRedirect = () => `${site()}/api/account/google/callback`
+// Only a path on this site, never another site or our API, so the redirect after sign-in can't be abused.
+const safeNext = (v: unknown) => (typeof v === 'string' && /^\/(?!\/|api\/)[\w\-/?=&%.]*$/.test(v) ? v : '/account')
+
+accounts.get('/google', rateLimit(20), c => {
+  if (!googleConfigured()) return c.redirect('/account?error=google-unavailable')
+  const state = randomToken(), nonce = randomToken(), next = safeNext(c.req.query('next'))
+  // state stops another site from finishing a sign-in in the customer's browser; nonce ties the token to this attempt.
+  setCookie(c, GOOGLE_COOKIE, `${state}.${nonce}.${Buffer.from(next).toString('base64url')}`,
+    { httpOnly: true, secure: site().startsWith('https://'), sameSite: 'Lax', path: '/api/account/google', maxAge: 600 })
+  const url = new URL('https://accounts.google.com/o/oauth2/v2/auth')
+  url.search = new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: googleRedirect(), response_type: 'code',
+    scope: 'openid email profile', state, nonce, prompt: 'select_account' }).toString()
+  return c.redirect(url.toString())
+})
+
+accounts.get('/google/callback', rateLimit(20), async c => {
+  const saved = getCookie(c, GOOGLE_COOKIE) ?? ''
+  deleteCookie(c, GOOGLE_COOKIE, { path: '/api/account/google' })
+  const [state, nonce, nextB64] = saved.split('.')
+  const fail = (why: string) => c.redirect(`/account?error=${why}`)
+  if (!googleConfigured()) return fail('google-unavailable')
+  if (c.req.query('error')) return fail('google-cancelled') // the person closed Google's window or said no
+  if (!state || !nonce || c.req.query('state') !== state) return fail('google-failed')
+  const code = c.req.query('code')
+  if (!code) return fail('google-failed')
+
+  let idToken: unknown
+  try {
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ code, client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+        redirect_uri: googleRedirect(), grant_type: 'authorization_code' }),
+    })
+    if (!res.ok) { console.error('Google token exchange failed', res.status, await res.text()); return fail('google-failed') }
+    idToken = ((await res.json()) as { id_token?: unknown }).id_token
+  } catch (e) { console.error('Google token exchange failed', e); return fail('google-failed') }
+  const g = googleClaims(idToken, process.env.GOOGLE_CLIENT_ID!, nonce)
+  if (!g) return fail('google-failed')
+
+  // Same Google account → same customer. Otherwise Google has verified the email, so an existing account with that
+  // email is linked; failing both, a new account (no password, phone asked for at checkout).
+  let [customer] = await sql<CustomerRow[]>`select * from customers where google_sub = ${g.sub}`
+  if (!customer) [customer] = await sql<CustomerRow[]>`update customers set google_sub = ${g.sub} where email = ${g.email} and google_sub is null returning *`
+  if (!customer) [customer] = await sql<CustomerRow[]>`insert into customers ${sql({ email: g.email, name: g.name, phone: '', password_hash: '', google_sub: g.sub })}
+    on conflict (email) do nothing returning *`
+  if (!customer) return fail('google-failed') // that email is already linked to a different Google account
+  await markVerified(customer.id) // Google confirmed the inbox: also links earlier guest orders
+  await startSession(c, customer.id)
+  return c.redirect(safeNext(Buffer.from(nextB64 ?? '', 'base64url').toString()))
 })

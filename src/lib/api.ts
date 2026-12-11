@@ -6,7 +6,7 @@ export type Product = {
 export type Zone = { id: string; name: string; fee_kobo: number; included_packs: number; extra_per_pack_kobo: number; needs_address: boolean }
 // payments: 'palmpay' once the store's PalmPay keys are set; otherwise customers pay by bank transfer before delivery.
 export type Bank = { name: string; account_number: string; account_name: string }
-export type Catalogue = { categories: Category[]; products: Product[]; zones: Zone[]; payments: 'palmpay' | 'transfer'; bank: Bank | null }
+export type Catalogue = { categories: Category[]; products: Product[]; zones: Zone[]; payments: 'palmpay' | 'transfer'; bank: Bank | null; google_login?: boolean }
 export type OrderSummary = {
   reference: string; status: 'pending' | 'paid' | 'failed'; payment_method: 'palmpay' | 'transfer'; first_name: string; delivery: string
   fulfilment: 'new' | 'dispatched' | 'delivered' | 'cancelled'; pickup: boolean
@@ -26,7 +26,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return data as T
 }
 
-export type Account = { name: string; email: string; phone: string; email_verified: boolean; member_since: string }
+export type Account = { name: string; email: string; phone: string; email_verified: boolean; member_since: string; has_password: boolean; google: boolean }
 export type SavedAddress = { id: number; label: string; delivery_zone: string; address: string | null; city: string | null; is_default: boolean }
 export type AccountSummary = {
   orders: number; spent_kobo: number; addresses: number

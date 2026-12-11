@@ -173,3 +173,17 @@ test('delivery fee: base fee covers the included packs, then a charge per extra 
   assert.equal(deliveryFee({ fee_kobo: 150000, included_packs: 0, extra_per_pack_kobo: 0 }, 500), 150000) // flat, as before
   assert.equal(deliveryFee({ fee_kobo: 0, included_packs: 0, extra_per_pack_kobo: 0 }, 500), 0) // pickup stays free
 })
+
+test('Google ID token: only a fresh token for our app, our nonce and a verified email is accepted', async () => {
+  const { googleClaims } = await import('./validate.ts')
+  const tok = (claims: object) => ['x', Buffer.from(JSON.stringify(claims)).toString('base64url'), 'sig'].join('.')
+  const good = { iss: 'https://accounts.google.com', aud: 'app-id', exp: Math.floor(Date.now() / 1000) + 300, nonce: 'n1', sub: '1234', email: 'Ada@Example.com', email_verified: true, name: 'Ada Okafor' }
+  assert.deepEqual(googleClaims(tok(good), 'app-id', 'n1'), { sub: '1234', email: 'ada@example.com', name: 'Ada Okafor' })
+  assert.equal(googleClaims(tok({ ...good, aud: 'someone-elses-app' }), 'app-id', 'n1'), null, 'token for another app')
+  assert.equal(googleClaims(tok({ ...good, nonce: 'other' }), 'app-id', 'n1'), null, 'replayed token from another sign-in')
+  assert.equal(googleClaims(tok({ ...good, exp: Math.floor(Date.now() / 1000) - 10 }), 'app-id', 'n1'), null, 'expired')
+  assert.equal(googleClaims(tok({ ...good, email_verified: false }), 'app-id', 'n1'), null, 'unverified email')
+  assert.equal(googleClaims(tok({ ...good, iss: 'https://evil.example' }), 'app-id', 'n1'), null, 'not from Google')
+  assert.equal(googleClaims('not-a-token', 'app-id', 'n1'), null)
+  assert.equal(googleClaims(tok({ ...good, name: '' }), 'app-id', 'n1')?.name, 'ada', 'falls back to the email name')
+})

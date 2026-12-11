@@ -39,9 +39,16 @@ export function Account() {
   return account ? <Dashboard tab={TABS.find(t => t[0] === path)?.[0] ?? '/account'} /> : <SignIn />
 }
 
+const GOOGLE_ERRORS: Record<string, string> = {
+  'google-cancelled': 'Google sign-in was cancelled.',
+  'google-failed': 'We couldn’t sign you in with Google. Please try again, or use your email and password.',
+  'google-unavailable': 'Google sign-in isn’t available right now. Please use your email and password.',
+}
+
 function SignIn() {
   const { query } = useLocation()
-  const { setAccount } = useStore()
+  const { setAccount, catalogue } = useStore()
+  const googleError = GOOGLE_ERRORS[query.get('error') ?? '']
   const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>(query.get('mode') === 'signup' ? 'signup' : 'login')
   const action = useAction()
   const next = safeNext(query.get('next'))
@@ -66,6 +73,12 @@ function SignIn() {
         <button type="button" aria-pressed={mode === 'login'} className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>Log in</button>
         <button type="button" aria-pressed={mode === 'signup'} className={mode === 'signup' ? 'active' : ''} onClick={() => setMode('signup')}>Create account</button>
       </div>}
+      {googleError && <p className="form-error" role="alert">{googleError}</p>}
+      {mode !== 'forgot' && catalogue?.google_login && <>
+        {/* A full page visit, not a fetch: Google's sign-in page has to open in this tab. */}
+        <a className="google-btn" href={`/api/account/google?next=${encodeURIComponent(next)}`}><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg><span>{mode === 'signup' ? 'Sign up with Google' : 'Continue with Google'}</span></a>
+        <p className="or-line"><span>or with your email</span></p>
+      </>}
       {mode === 'signup' && <div className="form-grid">
         <label>Full name<input required name="name" autoComplete="name" minLength={2} maxLength={100} /></label>
         <label>Phone number<input required name="phone" type="tel" autoComplete="tel" maxLength={20} placeholder="+234" /></label>
@@ -248,12 +261,13 @@ function Settings() {
       <button className="button primary" disabled={profile.busy}>Save details</button>
     </form>
 
-    <form className="enquiry-form" onSubmit={e => { e.preventDefault(); const f = formData(e); const form = e.currentTarget; password.run(async () => { await accountApi.password(f.current, f.password); form.reset(); return 'Password changed. Other devices have been signed out.' }) }}>
-      <h2 className="detail-h">Change password</h2>
-      <label>Current password<input required name="current" type="password" autoComplete="current-password" /></label>
+    <form className="enquiry-form" onSubmit={e => { e.preventDefault(); const f = formData(e); const form = e.currentTarget; password.run(async () => { await accountApi.password(f.current ?? '', f.password); form.reset(); const had = account.has_password; setAccount({ ...account, has_password: true }); return had ? 'Password changed. Other devices have been signed out.' : 'Password set. You can now also sign in with your email.' }) }}>
+      <h2 className="detail-h">{account.has_password ? 'Change password' : 'Set a password'}</h2>
+      {account.has_password ? <label>Current password<input required name="current" type="password" autoComplete="current-password" /></label>
+        : <p className="muted">You sign in with Google. Set a password if you’d also like to sign in with your email address.</p>}
       <label>New password<input required name="password" type="password" minLength={8} maxLength={200} autoComplete="new-password" /><small className="field-hint">At least 8 characters.</small></label>
       {password.messages}
-      <button className="button secondary" disabled={password.busy}>Change password</button>
+      <button className="button secondary" disabled={password.busy}>{account.has_password ? 'Change password' : 'Set password'}</button>
     </form>
 
     <div className="enquiry-form">
@@ -272,7 +286,8 @@ function Settings() {
     }}>
       <h2 className="detail-h">Delete account</h2>
       <p className="muted">Deletes your account, saved addresses and favourites, and signs you out. We keep records of past orders for accounting, without linking them to an account.</p>
-      <label>Enter your password to confirm<input required name="password" type="password" autoComplete="current-password" /></label>
+      {account.has_password ? <label>Enter your password to confirm<input required name="password" type="password" autoComplete="current-password" /></label>
+        : <label>Type DELETE to confirm<input required name="password" autoComplete="off" pattern="DELETE" title="Type DELETE in capitals" /></label>}
       {remove.messages}
       <button className="button danger" disabled={remove.busy}>Delete my account</button>
     </form>

@@ -177,3 +177,7 @@ create index if not exists auth_attempts_key_at on auth_attempts (key_hash, at);
 -- Delivery tracking: when an order left the store (or was ready for pickup) and when the customer received it.
 alter table orders add column if not exists dispatched_at timestamptz;
 alter table orders add column if not exists delivered_at timestamptz;
+
+-- Sign in with Google: Google's permanent id for the person. Google-only accounts have an empty password_hash.
+alter table customers add column if not exists google_sub text;
+create unique index if not exists customers_google_sub on customers (google_sub) where google_sub is not null;

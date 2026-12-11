@@ -201,3 +201,21 @@ export function parseAddress(body: unknown, needsAddress: boolean): Result<Addre
   if ((v.address?.length ?? 0) > 300 || (v.city?.length ?? 0) > 100) return { ok: false, error: 'Address is too long.' }
   return { ok: true, value: needsAddress ? v : { ...v, address: null, city: null } }
 }
+
+/**
+ * Checks the ID token Google returns from the code exchange and gives the verified account. The token comes straight from
+ * Google's token endpoint over HTTPS in exchange for our client secret, so Google's guidance allows skipping the signature
+ * check; every claim that matters is still checked: issuer, audience (our app), expiry, our nonce and a verified email.
+ */
+export function googleClaims(idToken: unknown, clientId: string, nonce: string, now = Date.now()) {
+  if (typeof idToken !== 'string' || idToken.split('.').length !== 3) return null
+  let c: Record<string, unknown>
+  try { c = JSON.parse(Buffer.from(idToken.split('.')[1], 'base64url').toString('utf8')) } catch { return null }
+  const issuerOk = c.iss === 'https://accounts.google.com' || c.iss === 'accounts.google.com'
+  if (!issuerOk || c.aud !== clientId || typeof c.exp !== 'number' || c.exp * 1000 < now || c.nonce !== nonce) return null
+  if (c.email_verified !== true || typeof c.email !== 'string' || typeof c.sub !== 'string' || !c.sub) return null
+  const email = normaliseEmail(c.email)
+  if (!email) return null
+  const name = (typeof c.name === 'string' && c.name.trim() ? c.name.trim() : email.split('@')[0]).slice(0, 100)
+  return { sub: c.sub, email, name }
+}
