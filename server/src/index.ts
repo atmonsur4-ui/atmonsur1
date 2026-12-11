@@ -217,7 +217,7 @@ const business = () => ({
   address: { '@type': 'PostalAddress', streetAddress: 'Iraye Road, opposite Epe Grammar School', addressLocality: 'Epe', addressRegion: 'Lagos', addressCountry: 'NG' },
   areaServed: 'Lagos', contactPoint: { '@type': 'ContactPoint', telephone: '+2348158736211', contactType: 'customer service', areaServed: 'NG' },
 })
-const page = (path: string) => pageHtml({ path, ...PAGES[path], jsonLd: path === '/' ? business() : undefined })
+const page = (path: string) => pageHtml({ path, ...PAGES[path], jsonLd: path === '/' ? { '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', '@id': `${site()}/#website`, name: 'Atmonsur Store', alternateName: ['Atmonsur', 'Atmonsur Multiglobal Resources'], url: `${site()}/` }, business()] } : undefined })
 app.get('/', c => c.html(page('/'))) // not the raw dist/index.html: the preview image needs a full address
 app.get('/index.html', c => c.redirect('/', 301))
 app.use('/*', serveStatic({ root: './dist' }))

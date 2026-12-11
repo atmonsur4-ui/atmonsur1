@@ -283,7 +283,9 @@ accounts.post('/delete', signedIn, async c => {
 
 // ---- Sign in with Google (OpenID Connect, authorization code flow) ----
 const GOOGLE_COOKIE = 'atm_google'
-export const googleConfigured = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
+// trim(): keys pasted into Vercel often carry a stray space or line break, which Google rejects.
+const googleId = () => process.env.GOOGLE_CLIENT_ID?.trim() ?? '', googleSecret = () => process.env.GOOGLE_CLIENT_SECRET?.trim() ?? ''
+export const googleConfigured = () => Boolean(googleId() && googleSecret())
 const googleRedirect = () => `${site()}/api/account/google/callback`
 // Only a path on this site, never another site or our API, so the redirect after sign-in can't be abused.
 const safeNext = (v: unknown) => (typeof v === 'string' && /^\/(?!\/|api\/)[\w\-/?=&%.]*$/.test(v) ? v : '/account')
@@ -299,7 +301,7 @@ accounts.get('/google', rateLimit(20), c => {
   setCookie(c, GOOGLE_COOKIE, `${state}.${nonce}.${Buffer.from(next).toString('base64url')}`,
     { httpOnly: true, secure: site().startsWith('https://'), sameSite: 'Lax', path: '/api/account/google', maxAge: 600 })
   const url = new URL('https://accounts.google.com/o/oauth2/v2/auth')
-  url.search = new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: googleRedirect(), response_type: 'code',
+  url.search = new URLSearchParams({ client_id: googleId(), redirect_uri: googleRedirect(), response_type: 'code',
     scope: 'openid email profile', state, nonce, prompt: 'select_account' }).toString()
   return c.redirect(url.toString())
 })
@@ -308,25 +310,31 @@ accounts.get('/google/callback', rateLimit(20), async c => {
   const saved = getCookie(c, GOOGLE_COOKIE) ?? ''
   deleteCookie(c, GOOGLE_COOKIE, { path: '/api/account/google' })
   const [state, nonce, nextB64] = saved.split('.')
-  const fail = (why: string) => c.redirect(`/account?error=${why}`)
+  // reason is a short code (never a secret) so a failed sign-in can be diagnosed from the address bar.
+  const fail = (why: string, reason = '') => c.redirect(`/account?error=${why}${reason ? `&reason=${encodeURIComponent(reason)}` : ''}`)
   if (!googleConfigured()) return fail('google-unavailable')
   if (c.req.query('error')) return fail('google-cancelled') // the person closed Google's window or said no
-  if (!state || !nonce || c.req.query('state') !== state) return fail('google-failed')
+  if (!state || !nonce) return fail('google-failed', 'no-cookie')
+  if (c.req.query('state') !== state) return fail('google-failed', 'state')
   const code = c.req.query('code')
-  if (!code) return fail('google-failed')
+  if (!code) return fail('google-failed', 'no-code')
 
   let idToken: unknown
   try {
     const res = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ code, client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+      body: new URLSearchParams({ code, client_id: googleId(), client_secret: googleSecret(),
         redirect_uri: googleRedirect(), grant_type: 'authorization_code' }),
     })
-    if (!res.ok) { console.error('Google token exchange failed', res.status, await res.text()); return fail('google-failed') }
+    if (!res.ok) {
+      const text = await res.text(); console.error('Google token exchange failed', res.status, text)
+      let code = ''; try { code = String(JSON.parse(text).error ?? '') } catch {}
+      return fail('google-failed', `google-${res.status}-${code.replace(/[^a-z_]/g, '')}`) // e.g. invalid_client = wrong secret
+    }
     idToken = ((await res.json()) as { id_token?: unknown }).id_token
-  } catch (e) { console.error('Google token exchange failed', e); return fail('google-failed') }
-  const g = googleClaims(idToken, process.env.GOOGLE_CLIENT_ID!, nonce)
-  if (!g) return fail('google-failed')
+  } catch (e) { console.error('Google token exchange failed', e); return fail('google-failed', 'network') }
+  const g = googleClaims(idToken, googleId(), nonce)
+  if (typeof g === 'string') { console.error('Google ID token refused:', g); return fail('google-failed', g) }
 
   // Same Google account → same customer. Otherwise Google has verified the email, so an existing account with that
   // email is linked; failing both, a new account (no password, phone asked for at checkout).
@@ -334,7 +342,7 @@ accounts.get('/google/callback', rateLimit(20), async c => {
   if (!customer) [customer] = await sql<CustomerRow[]>`update customers set google_sub = ${g.sub} where email = ${g.email} and google_sub is null returning *`
   if (!customer) [customer] = await sql<CustomerRow[]>`insert into customers ${sql({ email: g.email, name: g.name, phone: '', password_hash: '', google_sub: g.sub })}
     on conflict (email) do nothing returning *`
-  if (!customer) return fail('google-failed') // that email is already linked to a different Google account
+  if (!customer) return fail('google-failed', 'linked-elsewhere') // that email is already linked to a different Google account
   await markVerified(customer.id) // Google confirmed the inbox: also links earlier guest orders
   await startSession(c, customer.id)
   return c.redirect(safeNext(Buffer.from(nextB64 ?? '', 'base64url').toString()))

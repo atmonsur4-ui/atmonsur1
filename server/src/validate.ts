@@ -207,15 +207,18 @@ export function parseAddress(body: unknown, needsAddress: boolean): Result<Addre
  * Google's token endpoint over HTTPS in exchange for our client secret, so Google's guidance allows skipping the signature
  * check; every claim that matters is still checked: issuer, audience (our app), expiry, our nonce and a verified email.
  */
-export function googleClaims(idToken: unknown, clientId: string, nonce: string, now = Date.now()) {
-  if (typeof idToken !== 'string' || idToken.split('.').length !== 3) return null
+export function googleClaims(idToken: unknown, clientId: string, nonce: string, now = Date.now()): { sub: string; email: string; name: string } | string {
+  if (typeof idToken !== 'string' || idToken.split('.').length !== 3) return 'no-token'
   let c: Record<string, unknown>
-  try { c = JSON.parse(Buffer.from(idToken.split('.')[1], 'base64url').toString('utf8')) } catch { return null }
+  try { c = JSON.parse(Buffer.from(idToken.split('.')[1], 'base64url').toString('utf8')) } catch { return 'no-token' }
   const issuerOk = c.iss === 'https://accounts.google.com' || c.iss === 'accounts.google.com'
-  if (!issuerOk || c.aud !== clientId || typeof c.exp !== 'number' || c.exp * 1000 < now || c.nonce !== nonce) return null
-  if (c.email_verified !== true || typeof c.email !== 'string' || typeof c.sub !== 'string' || !c.sub) return null
+  if (!issuerOk) return 'issuer'
+  if (c.aud !== clientId) return 'audience'
+  if (typeof c.exp !== 'number' || c.exp * 1000 < now) return 'expired'
+  if (c.nonce !== nonce) return 'nonce'
+  if (c.email_verified !== true || typeof c.email !== 'string' || typeof c.sub !== 'string' || !c.sub) return 'unverified-email'
   const email = normaliseEmail(c.email)
-  if (!email) return null
+  if (!email) return 'unverified-email'
   const name = (typeof c.name === 'string' && c.name.trim() ? c.name.trim() : email.split('@')[0]).slice(0, 100)
   return { sub: c.sub, email, name }
 }
