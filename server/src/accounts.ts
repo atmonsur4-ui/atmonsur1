@@ -290,6 +290,10 @@ const safeNext = (v: unknown) => (typeof v === 'string' && /^\/(?!\/|api\/)[\w\-
 
 accounts.get('/google', rateLimit(20), c => {
   if (!googleConfigured()) return c.redirect('/account?error=google-unavailable')
+  // Google returns to SITE_URL's address. Start there too (e.g. move www.atmonsurltd.com → atmonsurltd.com), or the
+  // security cookie set here would belong to a different address than the one Google sends the customer back to.
+  const here = new URL(c.req.url), home = new URL(site())
+  if (here.host !== home.host) return c.redirect(`${home.origin}${here.pathname}${here.search}`)
   const state = randomToken(), nonce = randomToken(), next = safeNext(c.req.query('next'))
   // state stops another site from finishing a sign-in in the customer's browser; nonce ties the token to this attempt.
   setCookie(c, GOOGLE_COOKIE, `${state}.${nonce}.${Buffer.from(next).toString('base64url')}`,
