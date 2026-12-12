@@ -300,3 +300,13 @@ a.overview-link:hover{border-color:var(--navy)}
 .google-btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:48px;padding:0 16px;border:1px solid #c7ced8;border-radius:8px;background:#fff;color:#1f1f1f;font-weight:700;font-size:15px;text-decoration:none;margin:4px 0 2px}
 .google-btn:hover{background:#f7f9fb;border-color:#9aa6b6}.google-btn:focus-visible{outline:3px solid #b3d0ff;outline-offset:2px}
 .or-line{display:flex;align-items:center;gap:12px;color:#68768b;font-size:13px;margin:14px 0 4px}.or-line::before,.or-line::after{content:"";flex:1;height:1px;background:#e3e8ee}
+
+/* WhatsApp notes: bulk discounts (5+ packs) and delivery fees are agreed with the team on WhatsApp */
+.whatsapp-note{display:flex;gap:10px;align-items:flex-start;margin:12px 0;padding:11px 13px;border-radius:9px;background:#e9f8ef;border:1px solid #bfe6cf;color:#174a30;font-size:14px;line-height:1.45;text-align:left}
+.whatsapp-note svg{flex:none;margin-top:2px;color:#128c4a}.whatsapp-note a{color:#0b6b37;font-weight:800;text-decoration:underline}
+.whatsapp-note.compact{font-size:12.5px;padding:8px 10px;margin:8px 0;gap:8px}
+.added-toast-hint a{font-weight:800;text-decoration:underline}
+.bulk-whatsapp{display:flex;gap:28px;align-items:center;justify-content:space-between;background:#fff7ee;border:1px solid #f6d9b8;border-radius:14px;padding:30px 32px}
+.bulk-whatsapp h2{margin:6px 0 10px}.bulk-whatsapp p{max-width:640px;line-height:1.6}.bulk-whatsapp>a{flex:none}
+@media(max-width:700px){.bulk-whatsapp{flex-direction:column;align-items:stretch;padding:22px 18px}}
+.wholesale-card .button{margin-top:4px}

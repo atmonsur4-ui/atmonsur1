@@ -207,7 +207,7 @@ function Addresses() {
     <label>Name for this address<input name="label" required maxLength={40} placeholder="e.g. Shop, Home, Office" defaultValue={editing === 'new' ? '' : editing.label} /></label>
     <fieldset className="zones"><legend>Delivery option</legend>
       {zones.map(z => <label key={z.id} className="zone"><input type="radio" name="zone_pick" required checked={zoneId === z.id} onChange={() => setZoneId(z.id)} />
-        <span>{z.name}</span><b>{z.fee_kobo ? formatKobo(z.fee_kobo) : 'Free'}</b></label>)}
+        <span>{z.name}</span><b>{z.needs_address ? 'Fee via WhatsApp' : 'Free'}</b></label>)}
     </fieldset>
     {zone?.needs_address && <>
       <label>Street address<input name="address" required minLength={5} maxLength={300} autoComplete="street-address" placeholder="House number, street, area" defaultValue={editing === 'new' ? '' : editing.address ?? ''} /></label>

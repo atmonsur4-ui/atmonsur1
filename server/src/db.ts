@@ -285,4 +285,4 @@ export type OrderRow = {
   dispatched_at: Date | null; delivered_at: Date | null
 }
 export type OrderItemRow = { id: number; order_id: number; product_id: number | null; name: string; pack: string; qty: number; unit_price_kobo: number; line_total_kobo: number }
-export type PricedRow = { id: number; name: string; pack: string; price_kobo: number; bulk_price_kobo: number; bulk_min_qty: number }
+export type PricedRow = { id: number; name: string; pack: string; price_kobo: number }

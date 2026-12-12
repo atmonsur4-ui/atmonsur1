@@ -12,7 +12,7 @@ const BRANDS = ['Pepsi', '7up', 'American Cola', 'Lipton', 'Fearless', 'Reaktor'
 
 const CUSTOMERS: [IconName, string, string][] = [
   ['user', 'Households', 'Stock up the kitchen and the store room by the carton or pack, and save on what you use every day.'],
-  ['cart', 'Shops & supermarkets', 'Restock your shelves with fast-moving brands at bulk prices, without the trip to a distant market.'],
+  ['cart', 'Shops & supermarkets', 'Restock your shelves with fast-moving brands at discounted bulk prices, without the trip to a distant market.'],
   ['truck', 'Restaurants & hotels', 'Drinks, noodles, rice, seasoning and cleaning supplies delivered together, on one order.'],
   ['shield', 'Offices, schools & events', 'Order drinks and supplies in the quantities you need, with the total agreed before delivery.'],
 ]
@@ -64,9 +64,9 @@ export function About() {
     <section className="section about-how" aria-labelledby="how-h"><div className="shell">
       <span className="kicker">How buying works</span><h2 id="how-h">Simple, clear and paid before delivery</h2>
       <ol>
-        <li><span>1</span><b>Choose your cartons or packs</b><p>Every product shows its pack size and price. Bulk buyer prices apply automatically from each product’s minimum (5 to 77 for drinks).</p></li>
+        <li><span>1</span><b>Choose your cartons or packs</b><p>Every product shows its pack size and price. Ordering 5 or more of a product? Chat with us on WhatsApp for a discounted price.</p></li>
         <li><span>2</span><b>Pay before delivery</b><p>{online ? 'Pay securely online with PalmPay, by app or bank transfer.' : 'After you order, you see our bank details and the exact amount to transfer.'} We confirm your payment before anything leaves the store.</p></li>
-        <li><span>3</span><b>Delivery or free pickup</b><p>We deliver within Epe, across Lagos and outside Lagos, with the fee shown before you pay. Or pick up free from our store.</p></li>
+        <li><span>3</span><b>Delivery or free pickup</b><p>We deliver within Epe, across Lagos and outside Lagos. Contact our team on WhatsApp for delivery fees and details, or pick up free from our store.</p></li>
       </ol>
       <p className="about-how-more">Buying by the pallet or truck? <Link className="underline" to="/wholesale#quote">Request a wholesale quote</Link>.</p>
     </div></section>
@@ -74,7 +74,7 @@ export function About() {
     <section className="section shell" aria-labelledby="promise-h">
       <div className="section-heading"><div><span className="kicker">What you can expect</span><h2 id="promise-h">Our promise to customers</h2></div></div>
       <div className="about-cards three">
-        <div><i><Icon name="cart" size={24} /></i><b>Clear prices</b><p>Pack sizes and prices are shown up front, bulk savings are calculated for you, and the delivery fee is shown before you pay.</p></div>
+        <div><i><Icon name="cart" size={24} /></i><b>Clear prices</b><p>Pack sizes and prices are shown up front. For 5 or more packs, or for delivery fees, our team gives you a proper price on WhatsApp.</p></div>
         <div><i><Icon name="truck" size={24} /></i><b>Dependable supply</b><p>Everyday brands kept in stock, packed by the carton and delivered to your door or ready for pickup.</p></div>
         <div><i><Icon name="phone" size={24} /></i><b>Real people to talk to</b><p>Call, email or message us on WhatsApp about stock, prices, delivery or a large order. We’ll help you get it right.</p></div>
       </div>

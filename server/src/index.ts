@@ -10,7 +10,7 @@ import { productIdFromPath } from './slug.ts'
 import { migrate, sql, type PricedRow } from './db.ts'
 import { getOrder, notifyNewOrder, settleOrder, type PalmPayOrder } from './orders.ts'
 import { notifyOwner } from './notify.ts'
-import { deliveryFee, PLACEHOLDER_KOBO, lineTotal, unitPrice, type DeliveryRate } from './pricing.ts'
+import { PLACEHOLDER_KOBO, lineTotal, unitPrice } from './pricing.ts'
 import { parseCheckout, parseEnquiry, parseQuote, REFERENCE } from './validate.ts'
 import { newReference, notificationValid, palmpay, palmpayConfigured } from './palmpay.ts'
 import { admin } from './admin.ts'
@@ -52,9 +52,9 @@ app.route('/api/account', accounts)
 app.get('/api/catalogue', async c => {
   const [categories, products, zones] = await Promise.all([
     sql`select name, note, color, art_kind from categories order by sort, name`,
-    sql`select id, name, category, pack, price_kobo, bulk_price_kobo, bulk_min_qty, badge, image_url, art_kind, color, description
+    sql`select id, name, category, pack, price_kobo, badge, image_url, art_kind, color, description
         from products where active order by sort, id`,
-    sql`select id, name, fee_kobo, included_packs, extra_per_pack_kobo, needs_address from delivery_zones where active order by sort, id`,
+    sql`select id, name, needs_address from delivery_zones where active order by sort, id`,
   ])
   c.header('Cache-Control', 'public, max-age=60')
   // Shown to customers paying by transfer; null until the owner sets the BANK_* variables.
@@ -63,13 +63,14 @@ app.get('/api/catalogue', async c => {
   return c.json({ categories, products, zones, payments: palmpayConfigured() ? 'palmpay' : 'transfer', bank, google_login: googleConfigured() })
 })
 
-// Prices and delivery fees always come from the database here, never from the browser.
+// Prices always come from the database here, never from the browser. Delivery fees aren't charged online:
+// the team quotes them on WhatsApp, so orders carry a delivery fee of 0.
 app.post('/api/checkout', rateLimit(10), async c => {
   const parsed = parseCheckout(await c.req.json().catch(() => null))
   if (!parsed.ok) return c.json({ error: parsed.error }, 400)
   const { items, customer } = parsed.value
 
-  const products = await sql<PricedRow[]>`select id, name, pack, price_kobo, bulk_price_kobo, bulk_min_qty from products where active and price_kobo > ${PLACEHOLDER_KOBO} and id in ${sql(items.map(i => i.product_id))}`
+  const products = await sql<PricedRow[]>`select id, name, pack, price_kobo from products where active and price_kobo > ${PLACEHOLDER_KOBO} and id in ${sql(items.map(i => i.product_id))}`
   const [zone] = await sql`select * from delivery_zones where id = ${customer.zone} and active`
   if (!zone) return c.json({ error: 'Please choose a valid delivery option.' }, 400)
   if (zone.needs_address && (customer.address.length < 5 || !customer.city)) return c.json({ error: 'Please enter your delivery address and city.' }, 400)
@@ -77,11 +78,11 @@ app.post('/api/checkout', rateLimit(10), async c => {
 
   const lines = items.map(i => {
     const p = products.find(p => p.id === i.product_id)!
-    return { product_id: p.id, name: p.name, pack: p.pack, qty: i.qty, unit_price_kobo: unitPrice(p, i.qty), line_total_kobo: lineTotal(p, i.qty) }
+    return { product_id: p.id, name: p.name, pack: p.pack, qty: i.qty, unit_price_kobo: unitPrice(p), line_total_kobo: lineTotal(p, i.qty) }
   })
   const subtotal = lines.reduce((s, l) => s + l.line_total_kobo, 0)
-  const deliveryFeeKobo = deliveryFee(zone as DeliveryRate, lines.reduce((n, l) => n + l.qty, 0))
-  const total = subtotal + deliveryFeeKobo
+  const deliveryFeeKobo = 0
+  const total = subtotal
   const reference = newReference()
   const account = await currentCustomer(c) // null for guest checkout
   const paymentMethod = palmpayConfigured() ? 'palmpay' : 'transfer'
@@ -197,11 +198,11 @@ app.use('/assets/*', async (c, next) => { await next(); c.header('Cache-Control'
 // Each main page gets its own title, description and canonical address, so Google doesn't treat them as duplicates.
 const PAGES: Record<string, { title: string; description: string }> = {
   '/': { title: 'Atmonsur Store | Drinks, food and household essentials in Epe, Lagos',
-    description: 'Order drinks, noodles, rice and household essentials by the carton or pack from Atmonsur in Epe, Lagos. Retail, bulk and wholesale prices, delivery across Lagos or free store pickup.' },
+    description: 'Order drinks, noodles, rice and household essentials by the carton or pack from Atmonsur in Epe, Lagos. Discounts for 5 or more on WhatsApp, delivery across Lagos or free store pickup.' },
   '/shop': { title: 'Shop all products | Atmonsur Store',
     description: 'Browse Atmonsur\'s full range with prices: soft drinks, energy drinks, water, noodles, rice, garri, seasoning, milk and cleaning products, sold by the carton or pack.' },
   '/wholesale': { title: 'Bulk & wholesale prices | Atmonsur Store',
-    description: 'Bulk prices for shops, supermarkets, hotels and offices, and wholesale supply by the pallet, half truck or full truck from Atmonsur in Epe, Lagos. Request a quote online.' },
+    description: 'Discounted prices on WhatsApp for 5 or more packs for shops, supermarkets, hotels and offices, and wholesale supply by the pallet, half truck or full truck from Atmonsur in Epe, Lagos. Request a quote online.' },
   '/about': { title: 'About us | Atmonsur Store',
     description: 'Atmonsur Multiglobal Resources Ltd supplies drinks, food and household essentials from our walk-in store in Epe, Lagos, at retail, bulk and wholesale prices, with delivery or free pickup.' },
   '/contact': { title: 'Contact us | Atmonsur Store',

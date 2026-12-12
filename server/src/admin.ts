@@ -7,7 +7,7 @@ import { csrf } from 'hono/csrf'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { sql } from './db.ts'
 import { naira, notifyOwner } from './notify.ts'
-import { deliveryFee, PLACEHOLDER_KOBO, type DeliveryRate } from './pricing.ts'
+import { PLACEHOLDER_KOBO } from './pricing.ts'
 import { getOrder, notifyCustomerFulfilment } from './orders.ts'
 import { clientIp, tooManyAttempts } from './rateLimit.ts'
 import { imageType, MAX_IMAGE_BYTES, ownImage, parseCategoryForm, parseProductForm, parseZoneForm, UPLOADED_IMAGE } from './validate.ts'
@@ -146,7 +146,7 @@ function loginPage({ next = '/admin', error = '', setup = false }: { next?: stri
 </main></body></html>`
 }
 
-const NAV: [string, string][] = [['/admin', 'Dashboard'], ['/admin/orders', 'Orders'], ['/admin/products', 'Products'], ['/admin/categories', 'Categories'], ['/admin/delivery', 'Delivery fees'], ['/admin/enquiries', 'Enquiries'], ['/admin/customers', 'Customers']]
+const NAV: [string, string][] = [['/admin', 'Dashboard'], ['/admin/orders', 'Orders'], ['/admin/products', 'Products'], ['/admin/categories', 'Categories'], ['/admin/delivery', 'Delivery options'], ['/admin/enquiries', 'Enquiries'], ['/admin/customers', 'Customers']]
 
 const page = (title: string, body: unknown, notice = '') => html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
@@ -193,7 +193,7 @@ admin.get('/', async c => {
     <table><thead><tr><th>Customer</th><th>Deliver to</th><th>Order</th><th></th></tr></thead><tbody>
     ${rows.length ? rows.map(o => html`<tr>${cells(o)}</tr>`) : html`<tr><td colspan="4" class="muted">${empty}</td></tr>`}</tbody></table>`
   return c.html(page('Dashboard', html`
-    <p class="quick"><a class="btn" href="/admin/products/new">+ Add a product</a><a class="btn light" href="/admin/products">Products &amp; prices</a><a class="btn light" href="/admin/delivery">Delivery fees</a><a class="btn light" href="/" target="_blank" rel="noopener">View shop ↗</a></p>
+    <p class="quick"><a class="btn" href="/admin/products/new">+ Add a product</a><a class="btn light" href="/admin/products">Products &amp; prices</a><a class="btn light" href="/admin/delivery">Delivery options</a><a class="btn light" href="/" target="_blank" rel="noopener">View shop ↗</a></p>
     <div class="stats">
       ${stat('/admin/products', 'Total products', String(p.total), `${p.on_sale} on sale · ${p.no_price} no price · ${p.hidden} hidden`, p.no_price > 0)}
       ${stat('/admin/orders?status=paid', 'Sales today', naira(Number(s.today)), `${s.today_orders} paid order${s.today_orders === 1 ? '' : 's'}`)}
@@ -241,7 +241,7 @@ admin.get('/orders/:reference', async c => {
     <p class="muted">Placed ${when(o.created_at)}</p></div>
     <table><thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>
     ${o.items.map(i => html`<tr><td>${i.name}<br><span class="muted">${i.pack}</span></td><td>${i.qty}</td><td>${naira(i.unit_price_kobo)}</td><td>${naira(i.line_total_kobo)}</td></tr>`)}
-    <tr><td colspan="3">Subtotal</td><td>${naira(o.subtotal_kobo)}</td></tr><tr><td colspan="3">Delivery</td><td>${naira(o.delivery_fee_kobo)}</td></tr>
+    <tr><td colspan="3">Subtotal</td><td>${naira(o.subtotal_kobo)}</td></tr><tr><td colspan="3">Delivery</td><td>${o.delivery_fee_kobo ? naira(o.delivery_fee_kobo) : html`<span class="muted">${o.address ? 'agreed with the customer on WhatsApp, paid separately' : 'free pickup'}</span>`}</td></tr>
     <tr><th colspan="3">Total</th><th>${naira(o.total_kobo)}</th></tr></tbody></table>
     <form class="card" method="post" action="/admin/orders/${o.reference}/fulfilment" style="margin-top:16px"><label for="f">Fulfilment</label>
       <div class="inline"><select id="f" name="fulfilment">${['new', 'dispatched', 'delivered', 'cancelled'].map(f => html`<option ${f === o.fulfilment ? 'selected' : ''}>${f}</option>`)}</select><button>Save</button></div>
@@ -281,22 +281,21 @@ admin.get('/products', async c => {
   const products = await sql`select * from products order by sort, id`
   return c.html(page('Products', html`
     <p><a href="/admin/products/new">+ Add a product</a></p>
-    <table><thead><tr><th></th><th>Product</th><th>Category</th><th>Price</th><th>Bulk price</th><th>On the website</th></tr></thead><tbody>
-    ${products.map(p => html`<tr id="p${p.id}"><td>${p.image_url ? html`<img class="thumb" src="${p.image_url}" alt="" loading="lazy">` : html`<span class="thumb empty" title="No photo yet">No photo</span>`}</td><td><a href="/admin/products/${p.id}">${p.name}</a><br><span class="muted">${p.pack}</span></td><td>${p.category}</td><td>${naira(p.price_kobo)}</td><td>${naira(p.bulk_price_kobo)} <span class="muted">from ${p.bulk_min_qty}</span></td><td><form method="post" action="/admin/products/${p.id}/visibility"><button class="switch ${p.active ? 'on' : ''}" role="switch" aria-checked="${p.active ? 'true' : 'false'}" aria-label="Show ${p.name} on the website"><span></span>${p.active ? 'Shown' : 'Hidden'}</button></form></td></tr>`)}
+    <table><thead><tr><th></th><th>Product</th><th>Category</th><th>Price</th><th>On the website</th></tr></thead><tbody>
+    ${products.map(p => html`<tr id="p${p.id}"><td>${p.image_url ? html`<img class="thumb" src="${p.image_url}" alt="" loading="lazy">` : html`<span class="thumb empty" title="No photo yet">No photo</span>`}</td><td><a href="/admin/products/${p.id}">${p.name}</a><br><span class="muted">${p.pack}</span></td><td>${p.category}</td><td>${naira(p.price_kobo)}</td><td><form method="post" action="/admin/products/${p.id}/visibility"><button class="switch ${p.active ? 'on' : ''}" role="switch" aria-checked="${p.active ? 'true' : 'false'}" aria-label="Show ${p.name} on the website"><span></span>${p.active ? 'Shown' : 'Hidden'}</button></form></td></tr>`)}
     </tbody></table>`, c.req.query('msg')))
 })
 
 const productForm = async (p: Record<string, any> | null, error = '') => {
   const categories = await sql`select name from categories order by sort, name`
-  const v = p ?? { active: true, bulk_min_qty: 5, art_kind: 'pack', color: '#f47820', sort: 0 }
+  const v = p ?? { active: true, art_kind: 'pack', color: '#f47820', sort: 0 }
   return page(p?.id ? `Edit ${p.name}` : 'Add a product', html`
     <form class="card" method="post" enctype="multipart/form-data" action="/admin/products${p?.id ? `/${p.id}` : ''}">
       <label for="name">Name</label><input id="name" name="name" required maxlength="120" value="${v.name ?? ''}">
       <div class="row"><div><label for="category">Category</label><select id="category" name="category">${categories.map(c => html`<option ${c.name === v.category ? 'selected' : ''}>${c.name}</option>`)}</select></div>
         <div><label for="pack">Pack size</label><input id="pack" name="pack" required maxlength="80" value="${v.pack ?? ''}" placeholder="75cl × 12 bottles"></div></div>
-      <div class="row"><div><label for="price">Retail price (₦)</label><input id="price" name="price" required inputmode="decimal" value="${v.price_kobo ? kobo(v.price_kobo) : v.price ?? ''}"></div>
-        <div><label for="bulk_price">Bulk buyer price (₦)</label><input id="bulk_price" name="bulk_price" required inputmode="decimal" value="${v.bulk_price_kobo ? kobo(v.bulk_price_kobo) : v.bulk_price ?? ''}"></div>
-        <div><label for="bulk_min_qty">Bulk price from (quantity, e.g. 5–77)</label><input id="bulk_min_qty" name="bulk_min_qty" type="number" min="1" required value="${v.bulk_min_qty}"></div></div>
+      <div class="row"><div><label for="price">Price per pack (₦)</label><input id="price" name="price" required inputmode="decimal" value="${v.price_kobo ? kobo(v.price_kobo) : v.price ?? ''}"></div>
+        <div style="grid-column:span 2"><p class="muted" style="margin:24px 0 0">Customers ordering 5 or more are asked to WhatsApp you for a discounted price, so there's no bulk price to set.</p></div></div>
       <div class="row"><div><label for="badge">Badge (optional)</label><input id="badge" name="badge" maxlength="30" value="${v.badge ?? ''}" placeholder="Bestseller"></div>
         <div><label for="sort">Order on site</label><input id="sort" name="sort" type="number" value="${v.sort}"></div></div>
       <label for="description">Description for the product page (optional)</label><textarea id="description" name="description" rows="4" maxlength="2000" placeholder="What it is, brand, ingredients or uses, storage, carton contents…">${v.description ?? ''}</textarea>
@@ -467,21 +466,17 @@ admin.get('/delivery', async c => {
   const row = (z: Record<string, any>, isNew = false) => html`<form class="card" method="post" action="/admin/delivery">
     <div class="row"><div><label>Code</label><input name="id" required value="${z.id ?? ''}" ${isNew ? '' : 'readonly'} placeholder="ikorodu"></div>
     <div style="grid-column:span 2"><label>Name shown at checkout</label><input name="name" required maxlength="100" value="${z.name ?? ''}"></div>
-    <div><label>Fee (₦)</label><input name="fee" required inputmode="decimal" value="${z.fee_kobo != null ? kobo(z.fee_kobo) : ''}"></div>
     <div><label>Order</label><input name="sort" type="number" value="${z.sort ?? 0}"></div></div>
-    <div class="row"><div><label>Fee covers up to (packs)</label><input name="included_packs" type="number" min="0" value="${z.included_packs ?? 0}"></div>
-    <div><label>Extra per pack above that (₦)</label><input name="extra_per_pack" inputmode="decimal" value="${z.extra_per_pack_kobo ? kobo(z.extra_per_pack_kobo) : '0'}"></div>
-    <div style="grid-column:span 2"><p class="muted" style="margin:24px 0 0">${z.extra_per_pack_kobo ? html`e.g. 30 packs cost ${naira(deliveryFee(z as DeliveryRate, 30))}` : 'Extra ₦0 = the same fee for any quantity.'}</p></div></div>
     <label><input type="checkbox" name="needs_address" ${z.needs_address ?? true ? 'checked' : ''}> Ask for a delivery address</label>
     <label><input type="checkbox" name="active" ${z.active ?? true ? 'checked' : ''}> Offer at checkout</label>
     <button>${isNew ? 'Add option' : 'Save'}</button></form>`
-  return c.html(page('Delivery fees', html`<p class="muted">Customers pick one of these at checkout, and its fee is added to what they pay. For big orders, set how many packs (cartons or packs) the fee covers and an extra charge for each pack above that; checkout works it out from the quantity in the cart.</p>${zones.map(z => row(z))}<h2>Add a delivery option</h2>${row({}, true)}`, c.req.query('msg')))
+  return c.html(page('Delivery options', html`<p class="muted">Customers pick one of these at checkout. No delivery fee is charged online: the website tells customers to contact you on WhatsApp for delivery fees and details, and they pay the delivery fee to you separately. Untick "Ask for a delivery address" for store pickup.</p>${zones.map(z => row(z))}<h2>Add a delivery option</h2>${row({}, true)}`, c.req.query('msg')))
 })
 admin.post('/delivery', async c => {
   const parsed = parseZoneForm(await c.req.parseBody())
   if (!parsed.ok) return c.redirect(back('/admin/delivery', `Error: ${parsed.error}`))
   const v = parsed.value
-  await sql`insert into delivery_zones ${sql(v)} on conflict (id) do update set name = ${v.name}, fee_kobo = ${v.fee_kobo}, included_packs = ${v.included_packs}, extra_per_pack_kobo = ${v.extra_per_pack_kobo}, needs_address = ${v.needs_address}, active = ${v.active}, sort = ${v.sort}`
+  await sql`insert into delivery_zones ${sql(v)} on conflict (id) do update set name = ${v.name}, needs_address = ${v.needs_address}, active = ${v.active}, sort = ${v.sort}`
   return c.redirect(back('/admin/delivery', `Saved ${v.name}`))
 })
 

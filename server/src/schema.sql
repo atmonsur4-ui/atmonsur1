@@ -35,6 +35,8 @@ create table if not exists delivery_zones (
 -- Quantity-based delivery: the fee covers up to included_packs; each pack above adds extra_per_pack_kobo (0 = flat).
 alter table delivery_zones add column if not exists included_packs int not null default 0 check (included_packs >= 0);
 alter table delivery_zones add column if not exists extra_per_pack_kobo int not null default 0 check (extra_per_pack_kobo >= 0);
+-- Delivery fees are no longer charged online (the team quotes them on WhatsApp), so new options need no fee.
+alter table delivery_zones alter column fee_kobo set default 0;
 
 create table if not exists orders (
   id int generated always as identity primary key,

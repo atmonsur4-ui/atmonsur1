@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../components/Icon'
+import { DeliveryNote } from '../components/Product'
 import { api, CONTACT, formatKobo, type OrderSummary } from '../lib/api'
 import { Link, useLocation } from '../lib/router'
 import { useStore } from '../lib/store'
@@ -52,7 +53,8 @@ export function Order() {
       <h2>Order details</h2>
       <ul>{order.items.map(i => <li key={i.name}><span>{i.qty} × {i.name}<small>{i.pack}</small></span><b>{formatKobo(i.line_total_kobo)}</b></li>)}</ul>
       <div className="sum-line"><span>Subtotal</span><b>{formatKobo(order.subtotal_kobo)}</b></div>
-      <div className="sum-line"><span>{order.delivery}</span><b>{order.delivery_fee_kobo ? formatKobo(order.delivery_fee_kobo) : 'Free'}</b></div>
+      <div className="sum-line"><span>{order.delivery}</span><b>{order.delivery_fee_kobo ? formatKobo(order.delivery_fee_kobo) : pickup ? 'Free' : 'Via WhatsApp'}</b></div>
+      {!pickup && !order.delivery_fee_kobo && <DeliveryNote className="compact" />}
       <div className="sum-line total"><span>Total</span><b>{formatKobo(order.total_kobo)}</b></div>
     </div>
     <p className="flex gap-6 flex-wrap"><Link to="/shop" className="text-link">Continue shopping <Icon name="arrow" size={17} /></Link>

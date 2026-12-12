@@ -2,11 +2,11 @@ import type { CSSProperties } from 'react'
 import heroImage from '../assets/hero-fmcg.webp'
 import { Icon } from '../components/Icon'
 import { ProductArt } from '../components/ProductArt'
-import { ProductCard, WholesaleStrip } from '../components/Product'
+import { ProductCard, WholesaleStrip, whatsappLink } from '../components/Product'
 import { formatKobo } from '../lib/api'
 import { Link, navigate } from '../lib/router'
 import { useStore } from '../lib/store'
-import { hasPrice } from '../../server/src/pricing.ts'
+import { BULK_QTY, hasPrice } from '../../server/src/pricing.ts'
 
 export function CatalogueStatus() {
   const { catalogue, catalogueError, retry } = useStore()
@@ -20,10 +20,6 @@ export function Home() {
   const { catalogue } = useStore()
   const products = catalogue?.products ?? []
   const priced = products.filter(hasPrice) // unpriced products are listed but left out of prices and best sellers
-  // Savings example built from the live price list: each product bought at its bulk minimum.
-  const retail = priced.reduce((s, p) => s + p.price_kobo * p.bulk_min_qty, 0)
-  const bulk = priced.reduce((s, p) => s + p.bulk_price_kobo * p.bulk_min_qty, 0)
-  const maxPct = priced.length ? Math.floor(Math.max(...priced.map(p => (1 - p.bulk_price_kobo / p.price_kobo) * 100))) : 0
   const shopBulk = () => navigate('/wholesale')
   const online = catalogue?.payments === 'palmpay'
 
@@ -68,24 +64,23 @@ export function Home() {
 
     <section className="shell wholesale" id="offers" aria-labelledby="offers-h">
       <div className="wholesale-copy"><span className="kicker light">Built for your business</span><h2 id="offers-h">Buying for a shop,<br />hotel or office?</h2>
-        <p>Bulk prices apply automatically once you buy a product's minimum quantity. For pallets and trucks, request a wholesale quote.</p>
-        <ul><li><span>01</span>Bulk prices from each product’s minimum (5 to 77 for drinks)</li><li><span>02</span>{online ? 'Pay online with PalmPay or bank transfer' : 'Pay by bank transfer, then we deliver'}</li><li><span>03</span>Delivery or free pickup from our Epe store</li></ul>
+        <p>Ordering {BULK_QTY} or more of a product? Chat with us on WhatsApp for a discounted price. For pallets and trucks, request a wholesale quote.</p>
+        <ul><li><span>01</span>Discounted prices on WhatsApp from {BULK_QTY} packs</li><li><span>02</span>{online ? 'Pay online with PalmPay or bank transfer' : 'Pay by bank transfer, then we deliver'}</li><li><span>03</span>Delivery fees agreed on WhatsApp, or free pickup in Epe</li></ul>
         <button className="button orange" onClick={shopBulk}>Bulk &amp; wholesale prices <Icon name="arrow" /></button></div>
-      {priced.length > 0 && <div className="wholesale-card"><span className="mini-label">Your business saves</span>
-        <div><b>Up to {maxPct}%</b><span>with bulk prices</span></div>
-        <div className="saving-line"><span>Retail total</span><s>{formatKobo(retail)}</s></div>
-        <div className="saving-line strong"><span>Bulk total</span><b>{formatKobo(bulk)}</b></div>
-        <small>Example: the bulk minimum of every product in our catalogue.</small></div>}
+      <div className="wholesale-card"><span className="mini-label">Bulk discount</span>
+        <div><b>{BULK_QTY}+ packs?</b><span>ask for your discounted price</span></div>
+        <a className="button orange w-full" href={whatsappLink(`Hello Atmonsur, I'd like a discounted price for ${BULK_QTY} or more packs.`)} target="_blank" rel="noopener">Chat on WhatsApp <Icon name="arrow" /></a>
+        <small>Our team replies with a price for your exact order.</small></div>
     </section>
 
     <section className="section shell why" id="about" aria-labelledby="about-h">
       <div className="why-title"><span className="kicker">Why Atmonsur</span><h2 id="about-h">Supply you can count on</h2><p>Atmonsur Multiglobal Resources Ltd supplies households and businesses from our walk-in store in Epe, Lagos.</p><Link className="text-link mt-4 inline-flex" to="/about">More about us <Icon name="arrow" size={17} /></Link></div>
       <div className="benefits">
-        <div><i><Icon name="truck" size={27} /></i><b>Reliable delivery</b><p>Choose delivery at checkout and see the fee before you pay, or pick up free from our store.</p></div>
+        <div><i><Icon name="truck" size={27} /></i><b>Reliable delivery</b><p>Choose delivery at checkout and contact our team on WhatsApp for the fee and details, or pick up free from our store.</p></div>
         <div><i><Icon name="shield" size={27} /></i>{online
           ? <><b>Secure payments</b><p>Pay through PalmPay’s secure checkout, with your PalmPay app or by bank transfer. Your bank and wallet details never pass through our website.</p></>
           : <><b>Simple payment</b><p>Place your order online, pay by bank transfer, and we deliver or prepare your pickup as soon as your payment is confirmed.</p></>}</div>
-        <div><i><Icon name="cart" size={27} /></i><b>Bulk &amp; wholesale</b><p>Bulk prices apply automatically, and we supply by the pallet, half truck or full truck.</p></div>
+        <div><i><Icon name="cart" size={27} /></i><b>Bulk &amp; wholesale</b><p>Discounted prices on WhatsApp from {BULK_QTY} packs, and we supply by the pallet, half truck or full truck.</p></div>
       </div>
     </section>
   </>

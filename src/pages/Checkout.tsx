@@ -4,13 +4,13 @@ import { accountApi, api, formatKobo, type SavedAddress } from '../lib/api'
 import { Link } from '../lib/router'
 import { useStore } from '../lib/store'
 import { CatalogueStatus } from './Home'
-import { rateNote } from '../components/Product'
-import { deliveryFee } from '../../server/src/pricing.ts'
+import { BulkNote, DeliveryNote } from '../components/Product'
+import { BULK_QTY } from '../../server/src/pricing.ts'
 
 const GUEST_KEY = 'atmonsur-guest-checkout'
 
 export function Checkout() {
-  const { catalogue, lines, subtotal, count, setCartOpen, account, accountLoaded } = useStore()
+  const { catalogue, lines, subtotal, setCartOpen, account, accountLoaded } = useStore()
   const zones = catalogue?.zones ?? []
   const [zoneId, setZoneId] = useState('')
   const [saved, setSaved] = useState<SavedAddress[]>([])
@@ -37,14 +37,15 @@ export function Checkout() {
     <h1>Your cart is empty</h1><p>Add some products before checking out.</p><Link to="/shop" className="button primary">Go to the shop <Icon name="arrow" /></Link>
   </section>
 
-  const fee = (z: typeof zones[number]) => deliveryFee(z, count) // same rule the server charges
-  const total = subtotal + (zone ? fee(zone) : 0)
+  const total = subtotal // delivery fees are agreed on WhatsApp and paid separately
   const summary = <aside className="order-summary" aria-labelledby="sum-h">
     <h2 id="sum-h">Order summary</h2>
-    <ul>{lines.map(l => <li key={l.product.id}><span>{l.qty} × {l.product.name}<small>{l.product.pack} · {formatKobo(l.unit)} each{l.unit === l.product.bulk_price_kobo && l.product.bulk_price_kobo < l.product.price_kobo ? ' (bulk price)' : ''}</small></span><b>{formatKobo(l.total)}</b></li>)}</ul>
+    <ul>{lines.map(l => <li key={l.product.id}><span>{l.qty} × {l.product.name}<small>{l.product.pack} · {formatKobo(l.unit)} each</small></span><b>{formatKobo(l.total)}</b></li>)}</ul>
     <div className="sum-line"><span>Subtotal</span><b>{formatKobo(subtotal)}</b></div>
-    <div className="sum-line"><span>Delivery</span><b>{zone ? (fee(zone) ? formatKobo(fee(zone)) : 'Free') : 'Choose an option'}</b></div>
-    <div className="sum-line total"><span>Total</span><b>{formatKobo(total)}</b></div>
+    <div className="sum-line"><span>Delivery</span><b>{zone ? (zone.needs_address ? 'Via WhatsApp' : 'Free pickup') : 'Choose an option'}</b></div>
+    <div className="sum-line total"><span>Total{zone?.needs_address ? ' (goods)' : ''}</span><b>{formatKobo(total)}</b></div>
+    {zone?.needs_address && <DeliveryNote className="compact" />}
+    {lines.some(l => l.qty >= BULK_QTY) && <BulkNote className="compact" />}
     <button className="text-link" onClick={() => setCartOpen(true)}>Edit cart</button>
   </aside>
 
@@ -106,8 +107,9 @@ export function Checkout() {
 
       {!chosen && <fieldset className="zones"><legend>Delivery</legend>
         {zones.map(z => <label key={z.id} className="zone"><input type="radio" name="zone" value={z.id} required checked={zoneId === z.id} onChange={() => setZoneId(z.id)} />
-          <span>{z.name}{rateNote(z) && <small className="block muted">{count} packs in your cart · {rateNote(z)}</small>}</span><b>{fee(z) ? formatKobo(fee(z)) : 'Free'}</b></label>)}
+          <span>{z.name}</span><b>{z.needs_address ? 'Fee via WhatsApp' : 'Free'}</b></label>)}
       </fieldset>}
+      {zone?.needs_address && <DeliveryNote />}
 
       {zone?.needs_address && (chosen
         ? <><input type="hidden" name="address" value={chosen.address ?? ''} /><input type="hidden" name="city" value={chosen.city ?? ''} /></>
@@ -123,7 +125,7 @@ export function Checkout() {
         {submitting ? (online ? 'Opening secure payment…' : 'Placing your order…') : online ? <>Pay {formatKobo(total)} securely <Icon name="arrow" /></> : <>Place order · {formatKobo(total)} <Icon name="arrow" /></>}
       </button>
       <p className="secure mt-3"><Icon name="shield" size={15} /> {online ? 'You’ll pay on PalmPay’s secure checkout page, with your PalmPay app or by bank transfer.'
-        : `Next, you’ll see our bank details. Transfer the total and we’ll ${zone && !zone.needs_address ? 'prepare your pickup' : 'deliver'} once your payment is confirmed.`}</p>
+        : `Next, you’ll see our bank details. Transfer the total and we’ll ${zone && !zone.needs_address ? 'prepare your pickup' : 'arrange delivery with you on WhatsApp'} once your payment is confirmed.`}</p>
     </form>
     {summary}
   </section>

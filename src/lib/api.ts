@@ -1,9 +1,9 @@
 export type Category = { name: string; note: string; color: string; art_kind: string }
 export type Product = {
-  id: number; name: string; category: string; pack: string; price_kobo: number; bulk_price_kobo: number; bulk_min_qty: number
+  id: number; name: string; category: string; pack: string; price_kobo: number
   badge: string | null; image_url: string | null; art_kind: string; color: string; description: string | null
 }
-export type Zone = { id: string; name: string; fee_kobo: number; included_packs: number; extra_per_pack_kobo: number; needs_address: boolean }
+export type Zone = { id: string; name: string; needs_address: boolean }
 // payments: 'palmpay' once the store's PalmPay keys are set; otherwise customers pay by bank transfer before delivery.
 export type Bank = { name: string; account_number: string; account_name: string }
 export type Catalogue = { categories: Category[]; products: Product[]; zones: Zone[]; payments: 'palmpay' | 'transfer'; bank: Bank | null; google_login?: boolean }

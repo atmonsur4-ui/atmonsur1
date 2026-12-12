@@ -77,7 +77,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Products removed from the catalogue simply drop out of the cart.
   const lines = useMemo(() => (catalogue?.products ?? [])
     .filter(p => cart[p.id] > 0)
-    .map(p => ({ product: p, qty: cart[p.id], unit: unitPrice(p, cart[p.id]), total: lineTotal(p, cart[p.id]) })), [catalogue, cart])
+    .map(p => ({ product: p, qty: cart[p.id], unit: unitPrice(p), total: lineTotal(p, cart[p.id]) })), [catalogue, cart])
 
   const setQty = useCallback((id: number, qty: number) => setCart(c => {
     const next = { ...c }

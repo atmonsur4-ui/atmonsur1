@@ -36,18 +36,18 @@ export function pageHtml(meta?: Meta) {
   return html.replace('</head>', () => `${extra}</head>`)
 }
 
-type ProductRow = { id: number; name: string; category: string; pack: string; price_kobo: number; bulk_price_kobo: number; bulk_min_qty: number; image_url: string | null; description: string | null }
+type ProductRow = { id: number; name: string; category: string; pack: string; price_kobo: number; image_url: string | null; description: string | null }
 const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString('en-NG')}`
 
 /** HTML for /product/<id>-<name>, or null if there's no such product on sale. */
 export async function productPage(id: number) {
-  const [p] = await sql<ProductRow[]>`select id, name, category, pack, price_kobo, bulk_price_kobo, bulk_min_qty, image_url, description
+  const [p] = await sql<ProductRow[]>`select id, name, category, pack, price_kobo, image_url, description
     from products where id = ${id} and active`
   if (!p) return null
   const path = productPath(p)
   const image = p.image_url?.startsWith('/') ? site() + p.image_url : p.image_url ?? undefined // uploaded photos are site-relative
   const description = p.description?.replace(/\s+/g, ' ').trim().slice(0, 300) // previews show one line
-    || (hasPrice(p) ? `${p.name}, ${p.pack}. ${naira(p.price_kobo)} per pack${p.bulk_price_kobo < p.price_kobo ? `, or ${naira(p.bulk_price_kobo)} each from ${p.bulk_min_qty} packs` : ''}. Order online from Atmonsur in Epe, Lagos, with delivery across Lagos or free pickup.`
+    || (hasPrice(p) ? `${p.name}, ${p.pack}. ${naira(p.price_kobo)} per pack, with discounts for 5 or more on WhatsApp. Order online from Atmonsur in Epe, Lagos, with delivery across Lagos or free pickup.`
       : `${p.name}, ${p.pack}. Price coming soon at Atmonsur in Epe, Lagos.`)
   return pageHtml({
     title: `${p.name} (${p.pack}) | Atmonsur Store`, description, path, image,

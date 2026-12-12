@@ -7,12 +7,11 @@ import { parseCheckout, parseEnquiry, REFERENCE } from './validate.ts'
 import { md5Upper, newReference, notificationValid, signParams, signString } from './palmpay.ts'
 import { generateKeyPairSync } from 'node:crypto'
 
-const water = { price_kobo: 450000, bulk_price_kobo: 398000, bulk_min_qty: 10 }
+const water = { price_kobo: 450000 }
 
-test('wholesale price starts exactly at the minimum quantity', () => {
-  assert.equal(unitPrice(water, 9), 450000)
-  assert.equal(unitPrice(water, 10), 398000)
-  assert.equal(lineTotal(water, 10), 3980000)
+test('one price per pack at any quantity (bulk discounts are agreed on WhatsApp)', () => {
+  assert.equal(unitPrice(water), 450000)
+  assert.equal(lineTotal(water, 50), 50 * 450000)
 })
 
 const customer = { name: 'Ada Obi', email: 'Ada@Example.com', phone: '+234 801 234 5678', zone: 'epe', address: '1 Road', city: 'Epe' }
@@ -70,15 +69,14 @@ test('order references are what PalmPay accepts (letters/digits, max 32) and wha
   assert.match(ref, /^[A-Za-z0-9]{1,32}$/)
 })
 
-test('admin product form converts naira to kobo and enforces wholesale ≤ retail', async () => {
+test('admin product form converts naira to kobo; the old bulk column mirrors the price', async () => {
   const { parseProductForm, parseZoneForm } = await import('./validate.ts')
   const base = { name: 'Water', category: 'Beverages', pack: '12 × 75cl', price: '4,500', bulk_price: '3980.50', bulk_min_qty: '10', art_kind: 'bottle', color: '#3796df', active: 'on' }
   const r = parseProductForm(base)
   assert.ok(r.ok)
   assert.equal(r.value.price_kobo, 450000)
-  assert.equal(r.value.bulk_price_kobo, 398050)
+  assert.equal(r.value.bulk_price_kobo, 450000)
   assert.equal(r.value.active, true)
-  assert.equal(parseProductForm({ ...base, bulk_price: '5000' }).ok, false)
   assert.equal(parseProductForm({ ...base, price: '-1' }).ok, false)
   assert.equal(parseProductForm({ ...base, image_url: 'javascript:alert(1)' }).ok, false)
   assert.equal(parseZoneForm({ id: 'pickup', name: 'Pick up', fee: '0' }).ok, true)
@@ -162,16 +160,6 @@ test('products still at the ₦1 placeholder have no price', async () => {
   const { hasPrice } = await import('./pricing.ts')
   assert.equal(hasPrice({ price_kobo: 100 }), false)
   assert.equal(hasPrice({ price_kobo: 101 }), true)
-})
-
-test('delivery fee: base fee covers the included packs, then a charge per extra pack', async () => {
-  const { deliveryFee } = await import('./pricing.ts')
-  const lagos = { fee_kobo: 400000, included_packs: 10, extra_per_pack_kobo: 30000 }
-  assert.equal(deliveryFee(lagos, 1), 400000)
-  assert.equal(deliveryFee(lagos, 10), 400000)
-  assert.equal(deliveryFee(lagos, 30), 400000 + 20 * 30000) // ₦10,000
-  assert.equal(deliveryFee({ fee_kobo: 150000, included_packs: 0, extra_per_pack_kobo: 0 }, 500), 150000) // flat, as before
-  assert.equal(deliveryFee({ fee_kobo: 0, included_packs: 0, extra_per_pack_kobo: 0 }, 500), 0) // pickup stays free
 })
 
 test('Google ID token: only a fresh token for our app, our nonce and a verified email is accepted', async () => {

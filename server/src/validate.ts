@@ -97,14 +97,14 @@ const ART = ['bottle', 'carton', 'bag', 'pack', 'jar', 'cleaner']
 const COLOR = /^#[0-9a-fA-F]{6}$/
 
 export type ProductForm = {
-  name: string; category: string; pack: string; price_kobo: number; bulk_price_kobo: number; bulk_min_qty: number
+  name: string; category: string; pack: string; price_kobo: number; bulk_price_kobo: number
   badge: string | null; image_url: string | null; art_kind: string; color: string; active: boolean; sort: number; description: string | null
 }
 
 export function parseProductForm(f: Record<string, unknown>): Result<ProductForm> {
   const v = {
     name: str(f.name, 120), category: str(f.category, 60), pack: str(f.pack, 80),
-    price_kobo: nairaToKobo(f.price), bulk_price_kobo: nairaToKobo(f.bulk_price), bulk_min_qty: Number(f.bulk_min_qty),
+    price_kobo: nairaToKobo(f.price), bulk_price_kobo: 0, // set to the price below: bulk prices are no longer used
     badge: str(f.badge, 30) || null, image_url: str(f.image_url, 500) || null,
     art_kind: str(f.art_kind, 20), color: str(f.color, 7), active: f.active === 'on', sort: Number(f.sort || 0),
     description: str(f.description, 2000) || null,
@@ -113,25 +113,19 @@ export function parseProductForm(f: Record<string, unknown>): Result<ProductForm
   if (!v.category) return { ok: false, error: 'Choose a category.' }
   if (!v.pack || v.pack.length > 80) return { ok: false, error: 'Pack size is required, e.g. "75cl × 12 bottles".' }
   if (Number.isNaN(v.price_kobo)) return { ok: false, error: 'Retail price must be a number above 0.' }
-  if (Number.isNaN(v.bulk_price_kobo) || v.bulk_price_kobo > v.price_kobo) return { ok: false, error: 'Wholesale price must be above 0 and not more than the retail price.' }
-  if (!Number.isInteger(v.bulk_min_qty) || v.bulk_min_qty < 1) return { ok: false, error: 'Wholesale minimum must be a whole number of 1 or more.' }
   if (v.image_url && !/^https:\/\/\S+$/.test(v.image_url) && !ownImage(v.image_url)) return { ok: false, error: 'Photo link must start with https://' }
   if (!ART.includes(v.art_kind)) return { ok: false, error: 'Choose an illustration.' }
   if (!COLOR.test(v.color)) return { ok: false, error: 'Colour must look like #3796df.' }
   if (!Number.isInteger(v.sort)) return { ok: false, error: 'Order must be a whole number.' }
   if ((v.description?.length ?? 0) > 2000) return { ok: false, error: 'Description is too long (up to 2000 characters).' }
+  v.bulk_price_kobo = v.price_kobo
   return { ok: true, value: v }
 }
 
-export function parseZoneForm(f: Record<string, unknown>): Result<{ id: string; name: string; fee_kobo: number; included_packs: number; extra_per_pack_kobo: number; needs_address: boolean; active: boolean; sort: number }> {
-  const money = (x: unknown) => ['', '0'].includes(String(x ?? '').trim()) ? 0 : nairaToKobo(x)
-  const v = { id: str(f.id, 40).toLowerCase(), name: str(f.name, 100), fee_kobo: money(f.fee), included_packs: Number(f.included_packs || 0),
-    extra_per_pack_kobo: money(f.extra_per_pack), needs_address: f.needs_address === 'on', active: f.active === 'on', sort: Number(f.sort || 0) }
+export function parseZoneForm(f: Record<string, unknown>): Result<{ id: string; name: string; needs_address: boolean; active: boolean; sort: number }> {
+  const v = { id: str(f.id, 40).toLowerCase(), name: str(f.name, 100), needs_address: f.needs_address === 'on', active: f.active === 'on', sort: Number(f.sort || 0) }
   if (!/^[a-z0-9-]{2,40}$/.test(v.id)) return { ok: false, error: 'Code must be 2–40 lowercase letters, numbers or dashes.' }
   if (!v.name || v.name.length > 100) return { ok: false, error: 'Name is required.' }
-  if (Number.isNaN(v.fee_kobo)) return { ok: false, error: 'Fee must be 0 or more.' }
-  if (!Number.isInteger(v.included_packs) || v.included_packs < 0 || v.included_packs > 100000) return { ok: false, error: 'Packs covered must be a whole number, 0 or more.' }
-  if (Number.isNaN(v.extra_per_pack_kobo)) return { ok: false, error: 'Extra per pack must be 0 or more.' }
   if (!Number.isInteger(v.sort)) return { ok: false, error: 'Order must be a whole number.' }
   return { ok: true, value: v }
 }

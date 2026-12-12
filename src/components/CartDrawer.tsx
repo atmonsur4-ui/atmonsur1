@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Icon } from './Icon'
-import { ProductImage, deliverySummary } from './Product'
+import { BulkNote, DeliveryNote, ProductImage } from './Product'
+import { BULK_QTY } from '../../server/src/pricing.ts'
 import { formatKobo } from '../lib/api'
 import { navigate } from '../lib/router'
 import { productPath } from '../../server/src/slug.ts'
@@ -46,8 +47,8 @@ export function CartDrawer() {
           <div className="cart-thumb"><ProductImage product={p} /></div>
           <div>
             <button className="cart-name" onClick={() => go(productPath(p))}>{p.name}</button><small>{p.pack}</small>
-            <span>{formatKobo(unit)} each{unit === p.bulk_price_kobo ? ' · bulk price' : ''}</span>
-            {qty < p.bulk_min_qty && <small className="bulk-hint">Add {p.bulk_min_qty - qty} more for {formatKobo(p.bulk_price_kobo)} each</small>}
+            <span>{formatKobo(unit)} each</span>
+            {qty >= BULK_QTY && <BulkNote product={p} qty={qty} className="compact" />}
             <div className="cart-item-row">
               <div className="qty">
                 <button onClick={() => setQty(p.id, qty - 1)} aria-label={`Remove one ${p.name}`}><Icon name="minus" size={15} /></button>
@@ -63,7 +64,7 @@ export function CartDrawer() {
       </div>
       {lines.length > 0 && <div className="cart-summary">
         <div><span>Subtotal</span><b>{formatKobo(subtotal)}</b></div>
-        <p>{deliverySummary(catalogue?.zones ?? []) || 'Delivery'}. You choose at checkout.</p>
+        <DeliveryNote className="compact" />
         <button className="checkout" onClick={() => go('/checkout')}>Proceed to checkout <Icon name="arrow" /></button>
         <span className="secure"><Icon name="shield" size={15} /> {catalogue?.payments === 'palmpay' ? 'Secure payment with PalmPay' : 'Pay by bank transfer before delivery'}</span>
       </div>}

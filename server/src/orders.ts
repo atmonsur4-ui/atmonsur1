@@ -55,7 +55,7 @@ export async function notifyNewOrder(order: NonNullable<Awaited<ReturnType<typeo
     `Customer: ${order.customer_name}`, `Phone: ${order.phone}`, `Email: ${order.email}`, `Delivery: ${order.delivery_zone_name}`,
     ...(order.address ? [`Address: ${order.address}, ${order.city ?? ''}`] : []), ...(order.notes ? [`Notes: ${order.notes}`] : []),
     '', ...order.items.map(i => `${i.qty} × ${i.name} (${i.pack}) = ${naira(i.line_total_kobo)}`),
-    '', `Subtotal: ${naira(order.subtotal_kobo)}`, `Delivery: ${naira(order.delivery_fee_kobo)}`,
+    '', `Subtotal: ${naira(order.subtotal_kobo)}`, `Delivery: ${order.delivery_fee_kobo ? naira(order.delivery_fee_kobo) : order.address ? 'fee to agree with the customer on WhatsApp (not included in the total)' : 'free pickup'}`,
     byTransfer ? `Total: ${naira(order.total_kobo)} (NOT PAID YET: wait for the bank transfer with reference ${order.reference}, then mark the order paid in admin before delivering)` : `Total paid: ${naira(order.total_kobo)}`,
     '', `View in admin: ${process.env.SITE_URL ?? ''}/admin/orders/${order.reference}`,
   ].join('\n'))
