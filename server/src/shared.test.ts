@@ -175,3 +175,13 @@ test('Google ID token: only a fresh token for our app, our nonce and a verified 
   assert.equal(googleClaims('not-a-token', 'app-id', 'n1'), 'no-token')
   assert.equal((googleClaims(tok({ ...good, name: '' }), 'app-id', 'n1') as { name: string }).name, 'ada', 'falls back to the email name')
 })
+
+test('bank account form: 10-digit account number, bank and account name required', async () => {
+  const { parseBankForm } = await import('./validate.ts')
+  const good = { bank_name: 'Moniepoint MFB', account_number: '0123 456 789', account_name: 'Atmonsur Multiglobal Resources Ltd' }
+  assert.deepEqual(parseBankForm(good), { ok: true, value: { name: 'Moniepoint MFB', account_number: '0123456789', account_name: 'Atmonsur Multiglobal Resources Ltd' } })
+  assert.equal(parseBankForm({ ...good, account_number: '12345' }).ok, false)
+  assert.equal(parseBankForm({ ...good, account_number: '01234567890' }).ok, false)
+  assert.equal(parseBankForm({ ...good, bank_name: '' }).ok, false)
+  assert.equal(parseBankForm({ ...good, account_name: '' }).ok, false)
+})

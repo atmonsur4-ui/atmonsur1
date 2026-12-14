@@ -122,10 +122,10 @@ export function Checkout() {
 
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="button orange w-full" type="submit" disabled={submitting || !zoneId}>
-        {submitting ? (online ? 'Opening secure payment…' : 'Placing your order…') : online ? <>Pay {formatKobo(total)} securely <Icon name="arrow" /></> : <>Place order · {formatKobo(total)} <Icon name="arrow" /></>}
+        {submitting ? (online ? 'Opening secure payment…' : 'Placing your order…') : online ? <>Pay {formatKobo(total)} securely <Icon name="arrow" /></> : <>Pay by Transfer · {formatKobo(total)} <Icon name="arrow" /></>}
       </button>
       <p className="secure mt-3"><Icon name="shield" size={15} /> {online ? 'You’ll pay on PalmPay’s secure checkout page, with your PalmPay app or by bank transfer.'
-        : `Next, you’ll see our bank details. Transfer the total and we’ll ${zone && !zone.needs_address ? 'prepare your pickup' : 'arrange delivery with you on WhatsApp'} once your payment is confirmed.`}</p>
+        : `Next, you’ll see our account number. Transfer the total, send your receipt on WhatsApp, and we’ll ${zone && !zone.needs_address ? 'prepare your pickup' : 'arrange delivery with you on WhatsApp'} once your payment is verified.`}</p>
     </form>
     {summary}
   </section>

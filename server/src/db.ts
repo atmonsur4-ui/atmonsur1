@@ -286,3 +286,12 @@ export type OrderRow = {
 }
 export type OrderItemRow = { id: number; order_id: number; product_id: number | null; name: string; pack: string; qty: number; unit_price_kobo: number; line_total_kobo: number }
 export type PricedRow = { id: number; name: string; pack: string; price_kobo: number }
+
+/** The account customers pay into. Set by the owner in admin (Bank account); the BANK_* variables are the fallback. */
+export type BankAccount = { name: string; account_number: string; account_name: string }
+export async function getBank(): Promise<BankAccount | null> {
+  const [row] = await sql<{ value: string }[]>`select value from app_settings where key = 'bank'`
+  if (row) return JSON.parse(row.value)
+  return process.env.BANK_ACCOUNT_NUMBER
+    ? { name: process.env.BANK_NAME ?? '', account_number: process.env.BANK_ACCOUNT_NUMBER, account_name: process.env.BANK_ACCOUNT_NAME ?? '' } : null
+}

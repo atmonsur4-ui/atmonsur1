@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../components/Icon'
-import { DeliveryNote } from '../components/Product'
+import { DeliveryNote, whatsappLink } from '../components/Product'
 import { api, CONTACT, formatKobo, type OrderSummary } from '../lib/api'
 import { Link, useLocation } from '../lib/router'
 import { useStore } from '../lib/store'
@@ -36,13 +36,19 @@ export function Order() {
   const awaitingTransfer = order.payment_method === 'transfer' && order.status === 'pending'
   return <section className="section shell order-page">
     <div className={`order-banner ${paid ? 'paid' : 'unpaid'}`} role="status">
-      {awaitingTransfer ? <><h1>Thank you, {order.first_name}! Now please pay by bank transfer.</h1>
-        <p>Your order is placed. Transfer <b>{formatKobo(order.total_kobo)}</b> using the details below. We’ll confirm your payment and then {pickup ? 'prepare your pickup' : 'arrange delivery'}.</p>
-        <TransferDetails amount={order.total_kobo} reference={order.reference} /></>
+      {awaitingTransfer ? <><h1>Thank you, {order.first_name}! Now pay by transfer.</h1>
+        <ol className="pay-steps">
+          <li><b>Transfer {formatKobo(order.total_kobo)}</b> to the account below.<TransferDetails amount={order.total_kobo} reference={order.reference} /></li>
+          <li><b>Send us your receipt on WhatsApp.</b> Take a screenshot of your transfer receipt and send it to us.
+            <a className="button whatsapp-btn" target="_blank" rel="noopener" href={whatsappLink(`Hello Atmonsur, I have paid ${formatKobo(order.total_kobo)} for order ${order.reference} (${order.first_name}). Here is my transfer receipt:`)}>
+              Send receipt on WhatsApp <Icon name="arrow" /></a></li>
+          <li><b>Wait for verification.</b> Once we confirm the money is in our account, your order is approved and we email you. We’ll then {pickup ? 'prepare your pickup' : 'arrange delivery'}.
+            <button type="button" className="text-link" onClick={() => setChecks(c => c + 1)}>Refresh status</button></li>
+        </ol></>
       : paid ? <><h1>Thank you, {order.first_name}! Your order is confirmed.</h1>
         <p>{order.fulfilment === 'delivered' ? (order.pickup ? 'You’ve collected your order. Thank you for shopping with us!' : 'Your order has been delivered. Thank you for shopping with us!')
           : order.fulfilment === 'dispatched' ? (order.pickup ? 'Your order is packed and ready. Collect it from our store on Iraye Road, opposite Epe Grammar School.' : 'Your order is on its way to you. Please keep your phone on so our driver can reach you.')
-          : order.payment_method === 'transfer' ? `Your transfer has been received. We’ll call you to arrange ${pickup ? 'your pickup' : 'delivery'}.` : `We’ve received your payment and will call you to arrange ${pickup ? 'your pickup' : 'delivery'}.`}</p></>
+          : order.payment_method === 'transfer' ? `Your payment has been verified. We’ll contact you to arrange ${pickup ? 'your pickup' : 'delivery'}.` : `We’ve received your payment and will call you to arrange ${pickup ? 'your pickup' : 'delivery'}.`}</p></>
         : <><h1>{order.status === 'failed' ? 'Payment could not be started' : 'We haven’t received your payment yet'}</h1>
           <p>Your cart has been kept. If you’ve just paid, wait a moment and check again.</p>
           <div className="hero-ctas"><button className="button primary" onClick={() => setChecks(c => c + 1)}>Check again</button><Link to="/checkout" className="button secondary">Back to checkout</Link></div></>}
@@ -74,14 +80,14 @@ function TransferDetails({ amount, reference }: { amount: number; reference: str
   return <div className="transfer-box">
     <dl>{rows.map(([label, value, canCopy]) => <div key={label}><dt>{label}</dt><dd><b>{value}</b>
       {canCopy && <button type="button" className="copy-btn" onClick={() => copy(label, value)}>{copied === label ? 'Copied ✓' : 'Copy'}</button>}</dd></div>)}</dl>
-    <p className="muted">Please put <b>{reference}</b> as the transfer description so we can match your payment. Keep your bank receipt until your order arrives.</p>
+    <p className="muted">Please put <b>{reference}</b> as the transfer description so we can match your payment. Keep your receipt: you’ll send it to us on WhatsApp next.</p>
   </div>
 }
 
 /** Where the order is now: placed, paid, on the way (or ready to collect), delivered (or collected). */
 function Tracker({ order }: { order: OrderSummary }) {
   if (order.fulfilment === 'cancelled') return <p className="tracker-cancelled" role="status">This order was cancelled. If you have already paid, call us on <a className="underline" href={CONTACT.phoneHref}>{CONTACT.phone}</a>.</p>
-  const steps = order.pickup ? ['Order placed', 'Payment confirmed', 'Ready for pickup', 'Collected'] : ['Order placed', 'Payment confirmed', 'On the way', 'Delivered']
+  const steps = order.pickup ? ['Order placed', 'Payment verified', 'Ready for pickup', 'Collected'] : ['Order placed', 'Payment verified', 'On the way', 'Delivered']
   const now = order.status !== 'paid' ? 0 : order.fulfilment === 'delivered' ? 3 : order.fulfilment === 'dispatched' ? 2 : 1
   return <ol className="tracker" aria-label="Order progress">
     {steps.map((label, i) => <li key={label} className={i < now ? 'done' : i === now ? 'now' : ''} aria-current={i === now ? 'step' : undefined}><span>{i < now ? '✓' : i + 1}</span>{label}</li>)}

@@ -34,7 +34,7 @@ export function Home() {
       </div>
       <div className="hero-visual">
         <img src={heroImage} width="1536" height="1024" fetchPriority="high" alt="An assortment of essentials including drinks, grains, noodles and cleaning products" />
-        <div className="offer-float"><b>Save more</b><span>on bulk orders</span></div>
+        <div className="offer-float"><b>5+ packs?</b><span>ask for a discount on WhatsApp</span></div>
         <div className="stock-float"><span className="pulse"></span><span><b>Fresh stock</b><small>Ready to dispatch</small></span></div>
       </div>
     </section>

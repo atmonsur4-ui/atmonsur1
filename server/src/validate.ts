@@ -216,3 +216,12 @@ export function googleClaims(idToken: unknown, clientId: string, nonce: string, 
   const name = (typeof c.name === 'string' && c.name.trim() ? c.name.trim() : email.split('@')[0]).slice(0, 100)
   return { sub: c.sub, email, name }
 }
+
+/** The bank account customers transfer to. Nigerian account numbers (NUBAN) are 10 digits. */
+export function parseBankForm(f: Record<string, unknown>): Result<{ name: string; account_number: string; account_name: string }> {
+  const v = { name: str(f.bank_name, 60), account_number: str(f.account_number, 20).replace(/\s+/g, ''), account_name: str(f.account_name, 100) }
+  if (v.name.length < 2) return { ok: false, error: 'Enter the bank name.' }
+  if (!/^\d{10}$/.test(v.account_number)) return { ok: false, error: 'The account number must be 10 digits.' }
+  if (v.account_name.length < 2) return { ok: false, error: 'Enter the account name.' }
+  return { ok: true, value: v }
+}

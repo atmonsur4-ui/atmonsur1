@@ -7,7 +7,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import { pageHtml, productPage, robots, site, sitemap } from './seo.ts'
 import { productIdFromPath } from './slug.ts'
-import { migrate, sql, type PricedRow } from './db.ts'
+import { getBank, migrate, sql, type PricedRow } from './db.ts'
 import { getOrder, notifyNewOrder, settleOrder, type PalmPayOrder } from './orders.ts'
 import { notifyOwner } from './notify.ts'
 import { PLACEHOLDER_KOBO, lineTotal, unitPrice } from './pricing.ts'
@@ -57,9 +57,7 @@ app.get('/api/catalogue', async c => {
     sql`select id, name, needs_address from delivery_zones where active order by sort, id`,
   ])
   c.header('Cache-Control', 'public, max-age=60')
-  // Shown to customers paying by transfer; null until the owner sets the BANK_* variables.
-  const bank = process.env.BANK_ACCOUNT_NUMBER
-    ? { name: process.env.BANK_NAME ?? '', account_number: process.env.BANK_ACCOUNT_NUMBER, account_name: process.env.BANK_ACCOUNT_NAME ?? '' } : null
+  const bank = await getBank() // shown to customers paying by transfer; null until the owner sets it
   return c.json({ categories, products, zones, payments: palmpayConfigured() ? 'palmpay' : 'transfer', bank, google_login: googleConfigured() })
 })
 

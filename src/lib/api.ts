@@ -74,6 +74,6 @@ export const CONTACT = {
   phone: '+234 907 843 2867', phoneHref: 'tel:+2349078432867',
   care: '+234 815 873 6211', careHref: 'tel:+2348158736211',
   email: 'atmonsurmultiglobalresources@gmail.com',
-  whatsapp: 'https://wa.me/2349078432867',
+  whatsapp: 'https://wa.me/2348158736211', // WhatsApp Business
   address: 'Iraye Road, opposite Epe Grammar School, Lagos',
 }

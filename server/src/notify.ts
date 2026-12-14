@@ -33,7 +33,7 @@ export function emailHtml(o: { heading: string; paragraphs: string[]; button?: {
     <tr><td style="padding:20px 28px;background:#f4f7fa;font:13px/1.6 Arial,sans-serif;color:#566378">
       <b style="color:#0b2144">Atmonsur Multiglobal Resources Ltd</b><br>
       Iraye Road, opposite Epe Grammar School, Epe, Lagos<br>
-      WhatsApp 0907 843 2867 &middot; <a href="${site()}" style="color:#b84f0a">${esc(site().replace(/^https?:\/\//, ''))}</a>
+      WhatsApp 0815 873 6211 &middot; <a href="${site()}" style="color:#b84f0a">${esc(site().replace(/^https?:\/\//, ''))}</a>
     </td></tr>
   </table>
 </td></tr></table>

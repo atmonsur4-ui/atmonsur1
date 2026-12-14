@@ -5,12 +5,12 @@ import { html } from 'hono/html'
 import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie'
 import { csrf } from 'hono/csrf'
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { sql } from './db.ts'
+import { getBank, sql } from './db.ts'
 import { naira, notifyOwner } from './notify.ts'
 import { PLACEHOLDER_KOBO } from './pricing.ts'
-import { getOrder, notifyCustomerFulfilment } from './orders.ts'
+import { getOrder, notifyCustomerFulfilment, notifyCustomerPaid } from './orders.ts'
 import { clientIp, tooManyAttempts } from './rateLimit.ts'
-import { imageType, MAX_IMAGE_BYTES, ownImage, parseCategoryForm, parseProductForm, parseZoneForm, UPLOADED_IMAGE } from './validate.ts'
+import { imageType, MAX_IMAGE_BYTES, ownImage, parseBankForm, parseCategoryForm, parseProductForm, parseZoneForm, UPLOADED_IMAGE } from './validate.ts'
 
 export const admin = new Hono()
 
@@ -117,7 +117,10 @@ const STYLE = html`<style>
   .photo-row{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}.photo-row>div{flex:1;min-width:220px}
   .photo-preview{width:140px;height:140px;object-fit:contain;border-radius:10px;background:#f4f6f8;border:1px solid var(--line)}
   details summary{cursor:pointer;margin-top:10px}
-  @media(max-width:700px){.stats{grid-template-columns:1fr 1fr;gap:10px}.stat{padding:14px}.stat b{font-size:22px}table{display:block;overflow-x:auto;white-space:nowrap}main{padding:20px 14px 48px}.brand small{display:none}}
+  @media(max-width:700px){.stats{grid-template-columns:1fr 1fr;gap:10px}.stat{padding:14px}.stat b{font-size:22px}table,tbody,tr{display:block}thead{display:none}table{border:0;background:none}tbody tr{background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:10px;padding:4px 0}td,tbody th{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;border-bottom:1px solid #f1f3f6;padding:9px 12px;text-align:right;overflow-wrap:anywhere}tbody tr td:last-child{border-bottom:0}td[data-label]::before{content:attr(data-label);color:#5b6879;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;text-align:left;flex:none;max-width:45%}td:not([data-label]),td[data-label='']{justify-content:flex-start;text-align:left}td[data-label='']::before{display:none}tbody tr:has([colspan]){display:flex;justify-content:space-between;align-items:center}tbody tr:has([colspan])>*{border:0;display:block}td .inline,td form{justify-content:flex-end}main{padding:20px 14px 48px}.brand small{display:none}
+    .top-inner{padding:8px 14px 0;gap:6px 10px;min-height:0}.brand{margin-right:auto}.top-actions{gap:12px}.top-actions button{padding:5px 11px}
+    nav.admin-nav{order:3;flex:0 0 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:2px 14px 10px}
+    nav.admin-nav::-webkit-scrollbar{display:none}nav.admin-nav a{white-space:nowrap;flex:none;padding:7px 12px}}
 </style>`
 
 function loginPage({ next = '/admin', error = '', setup = false }: { next?: string; error?: string; setup?: boolean }) {
@@ -134,7 +137,7 @@ function loginPage({ next = '/admin', error = '', setup = false }: { next?: stri
   <div class="brand"><img src="/favicon.png" alt="" width="32" height="32"><span>ATMONSUR<small>Store admin</small></span></div>
   ${setup
     ? html`<h1>Admin isn’t set up yet</h1><p class="muted">Add an <b>ADMIN_PASSWORD</b> environment variable (at least 12 characters) on your host, for example in Vercel → Settings → Environment Variables, then redeploy. The username is <b>admin</b> unless you also set <b>ADMIN_USER</b>.</p>`
-    : html`<h1>Sign in</h1><p class="muted">Manage orders, products and delivery fees.</p>
+    : html`<h1>Sign in</h1><p class="muted">Manage orders, products and delivery options.</p>
   ${error ? html`<p class="notice error" role="alert">${error}</p>` : ''}
   <form method="post" action="/admin/login">
     <input type="hidden" name="next" value="${safeNext(next)}">
@@ -146,7 +149,7 @@ function loginPage({ next = '/admin', error = '', setup = false }: { next?: stri
 </main></body></html>`
 }
 
-const NAV: [string, string][] = [['/admin', 'Dashboard'], ['/admin/orders', 'Orders'], ['/admin/products', 'Products'], ['/admin/categories', 'Categories'], ['/admin/delivery', 'Delivery options'], ['/admin/enquiries', 'Enquiries'], ['/admin/customers', 'Customers']]
+const NAV: [string, string][] = [['/admin', 'Dashboard'], ['/admin/orders', 'Orders'], ['/admin/products', 'Products'], ['/admin/categories', 'Categories'], ['/admin/delivery', 'Delivery options'], ['/admin/bank', 'Bank account'], ['/admin/enquiries', 'Enquiries'], ['/admin/customers', 'Customers']]
 
 const page = (title: string, body: unknown, notice = '') => html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
@@ -157,7 +160,8 @@ const page = (title: string, body: unknown, notice = '') => html`<!doctype html>
   <div class="top-actions"><a href="/" target="_blank" rel="noopener">View shop ↗</a><form method="post" action="/admin/logout"><button>Log out</button></form></div>
 </div></header>
 <main>${notice ? html`<p class="notice ${notice.startsWith('Error') ? 'error' : ''}" role="status">${notice}</p>` : ''}<h1>${title}</h1>${body}</main>
-<script>/* highlight the current section */ for (const a of document.querySelectorAll('.admin-nav a')) if (location.pathname === a.pathname || (a.pathname !== '/admin' && location.pathname.startsWith(a.pathname))) a.setAttribute('aria-current', 'page')</script>
+<script>/* phones: label each cell with its column name */ for (const t of document.querySelectorAll('table')) { const h = [...t.querySelectorAll('thead th')].map(th => th.textContent.trim()); for (const tr of t.querySelectorAll('tbody tr')) { let col = 0; for (const td of tr.children) { if (td.tagName === 'TD' && td.colSpan === 1 && h.length && !tr.querySelector('[colspan]')) td.dataset.label = h[col] ?? ''; col += td.colSpan } } }
+/* highlight the current section */ for (const a of document.querySelectorAll('.admin-nav a')) if (location.pathname === a.pathname || (a.pathname !== '/admin' && location.pathname.startsWith(a.pathname))) { a.setAttribute('aria-current', 'page'); a.scrollIntoView({ block: 'nearest', inline: 'center' }) }</script>
 </body></html>`
 
 const back = (path: string, msg: string) => `${path}${path.includes('?') ? '&' : '?'}msg=${encodeURIComponent(msg)}`
@@ -201,10 +205,10 @@ admin.get('/', async c => {
       ${stat('/admin/enquiries', 'New enquiries', String(enquiries), 'not yet answered', enquiries > 0)}
     </div>
     ${p.no_price > 0 ? html`<p class="notice" style="background:#fff4e5;color:#7a4b00"><b>${p.no_price} product${p.no_price === 1 ? '' : 's'} without a price</b> show as "Price coming soon" and can't be ordered. <a href="/admin/products">Set their prices</a>.</p>` : ''}
-    ${section('1. Check these bank transfers', 'Look in your bank for the reference and the exact amount. Press the button only when the money is there.', awaiting,
+    ${section('1. Verify these payments', 'Customers send their transfer receipt on WhatsApp. Check your bank for the exact amount and reference (a receipt alone can be faked), then approve. The customer gets an email that their order is confirmed.', awaiting,
       o => html`${who(o)}<td><b>${naira(o.total_kobo)}</b><br><span class="muted">Ref ${o.reference}</span>
         <form class="inline" method="post" action="/admin/orders/${o.reference}/paid" data-confirm="Only confirm if ${naira(o.total_kobo)} with reference ${o.reference} is in your bank. Confirm payment?" onsubmit="return confirm(this.dataset.confirm)">
-        <input type="hidden" name="return" value="/admin"><button class="button-orange">Money received</button></form></td>`, 'No transfers to check.')}
+        <input type="hidden" name="return" value="/admin"><button class="button-orange">Approve payment</button></form></td>`, 'No transfers to check.')}
     ${section('2. Pack and send', 'These are paid. Pack them, then press the button when the order leaves (or is ready to collect). The customer gets an email.', toPack,
       o => html`${who(o)}<td>${act(o, 'dispatched', o.address ? 'Sent out' : 'Ready for pickup')}</td>`, 'Nothing to pack right now.')}
     ${section('3. On the way', 'Press the button once the customer has the goods.', onTheWay,
@@ -220,10 +224,10 @@ admin.get('/orders', async c => {
     : status === 'open' ? await sql`select * from orders where status = 'paid' and fulfilment in ('new', 'dispatched') order by created_at desc limit 200`
     : status === 'awaiting' ? await sql`select * from orders where payment_method = 'transfer' and status = 'pending' and fulfilment <> 'cancelled' order by created_at desc limit 200`
     : await sql`select * from orders where status = ${status} order by created_at desc limit 200`
-  const payLabel = (o: Record<string, any>) => (o.status === 'pending' && o.payment_method === 'transfer' ? 'awaiting transfer' : o.status)
+  const payLabel = (o: Record<string, any>) => (o.status === 'pending' && o.payment_method === 'transfer' ? 'awaiting verification' : o.status)
   return c.html(page('Orders', html`
-    <p class="filters">Show: ${[['open', 'To fulfil'], ['awaiting', 'Awaiting transfer'], ['paid', 'Paid'], ['pending', 'Unpaid'], ['failed', 'Failed'], ['all', 'All']].map(([s, label]) => html`<a href="?status=${s}" ${s === status ? html`aria-current="page" style="font-weight:700"` : ''}>${label}</a>`)}</p>
-    <p class="muted">Customers always pay <b>before</b> delivery. <b>To fulfil</b> lists paid orders to deliver or hand over. <b>Awaiting transfer</b> lists orders whose bank transfer you haven't confirmed yet: check your bank for the order reference, then open the order and press <i>Mark as paid</i>. Don't release goods before that.</p>
+    <p class="filters">Show: ${[['open', 'To fulfil'], ['awaiting', 'Awaiting verification'], ['paid', 'Paid'], ['pending', 'Unpaid'], ['failed', 'Failed'], ['all', 'All']].map(([s, label]) => html`<a href="?status=${s}" ${s === status ? html`aria-current="page" style="font-weight:700"` : ''}>${label}</a>`)}</p>
+    <p class="muted">Customers always pay <b>before</b> delivery. <b>To fulfil</b> lists paid orders to deliver or hand over. <b>Awaiting verification</b> lists orders whose transfer you haven't approved yet: when the customer sends their receipt on WhatsApp, check your bank for the amount and order reference, then open the order and press <i>Approve payment</i>. Don't release goods before that.</p>
     <table><thead><tr><th>Date</th><th>Reference</th><th>Customer</th><th>Delivery</th><th>Total</th><th>Payment</th><th>Fulfilment</th></tr></thead><tbody>
     ${orders.length ? orders.map(o => html`<tr><td>${when(o.created_at)}</td><td><a href="/admin/orders/${o.reference}">${o.reference}</a></td><td>${o.customer_name}<br><span class="muted">${o.phone}</span></td><td>${o.delivery_zone_name}</td><td>${naira(o.total_kobo)}</td><td><span class="pill ${o.status}">${payLabel(o)}</span></td><td><span class="pill ${o.fulfilment}">${o.fulfilment}</span></td></tr>`) : html`<tr><td colspan="7" class="muted">No orders here yet.</td></tr>`}
     </tbody></table>`, c.req.query('msg')))
@@ -233,9 +237,9 @@ admin.get('/orders/:reference', async c => {
   const o = await getOrder(c.req.param('reference'))
   if (!o) return c.html(page('Order not found', html`<a href="/admin/orders">Back to orders</a>`), 404)
   return c.html(page(`Order ${o.reference}`, html`
-    <div class="card"><p><span class="pill ${o.status}">Payment: ${o.status === 'pending' && o.payment_method === 'transfer' ? 'awaiting bank transfer (not paid yet)' : o.status}</span>
+    <div class="card"><p><span class="pill ${o.status}">Payment: ${o.status === 'pending' && o.payment_method === 'transfer' ? 'awaiting verification (not paid yet)' : o.status}</span>
       ${o.paid_at ? html`<span class="muted">paid ${when(o.paid_at)} · ${o.payment_method === 'transfer' ? 'bank transfer confirmed' : html`PalmPay order ${o.payment_reference}`}</span>` : ''}</p>
-      ${o.payment_method === 'transfer' && o.status === 'pending' ? html`<p class="muted">The customer was asked to transfer <b>${naira(o.total_kobo)}</b> with <b>${o.reference}</b> as the description. Only mark it paid once the money is in your account.</p><form method="post" action="/admin/orders/${o.reference}/paid" class="inline"><button>Mark as paid (${naira(o.total_kobo)} transfer received)</button></form>` : ''}
+      ${o.payment_method === 'transfer' && o.status === 'pending' ? html`<p class="muted">The customer was asked to transfer <b>${naira(o.total_kobo)}</b> with <b>${o.reference}</b> as the description. They'll send their receipt on WhatsApp. Only approve once the money is in your account: check your bank, not just the receipt.</p><form method="post" action="/admin/orders/${o.reference}/paid" class="inline" data-confirm="Only approve if ${naira(o.total_kobo)} with reference ${o.reference} is in your bank. Approve payment?" onsubmit="return confirm(this.dataset.confirm)"><button>Approve payment (${naira(o.total_kobo)} received)</button></form>` : ''}
     <p><b>${o.customer_name}</b> <span class="pill">${o.customer_id ? 'account' : 'guest'}</span><br><a href="tel:${o.phone}">${o.phone}</a> · <a href="mailto:${o.email}">${o.email}</a></p>
     <p><b>${o.delivery_zone_name}</b>${o.address ? html`<br>${o.address}, ${o.city}` : ''}</p>${o.notes ? html`<p><b>Notes:</b> ${o.notes}</p>` : ''}
     <p class="muted">Placed ${when(o.created_at)}</p></div>
@@ -245,7 +249,7 @@ admin.get('/orders/:reference', async c => {
     <tr><th colspan="3">Total</th><th>${naira(o.total_kobo)}</th></tr></tbody></table>
     <form class="card" method="post" action="/admin/orders/${o.reference}/fulfilment" style="margin-top:16px"><label for="f">Fulfilment</label>
       <div class="inline"><select id="f" name="fulfilment">${['new', 'dispatched', 'delivered', 'cancelled'].map(f => html`<option ${f === o.fulfilment ? 'selected' : ''}>${f}</option>`)}</select><button>Save</button></div>
-      ${o.status === 'paid' ? html`<p class="muted">Cancelling here does not refund the customer. Refund paid orders from your PalmPay merchant dashboard.</p>` : ''}</form>
+      ${o.status === 'paid' ? html`<p class="muted">Cancelling here does not refund the customer. If they have paid, send their money back by bank transfer.</p>` : ''}</form>
     <p><a href="/admin/orders">← All orders</a></p>`, c.req.query('msg')))
 })
 
@@ -256,6 +260,7 @@ admin.post('/orders/:reference/paid', async c => {
   const to = form.return ? safeNext(form.return) : `/admin/orders/${ref}`
   const done = await sql`update orders set status = 'paid', paid_at = now()
     where reference = ${ref} and payment_method = 'transfer' and status = 'pending' returning id`
+  if (done.length) await notifyCustomerPaid((await getOrder(ref))!).catch(e => console.error('Payment email failed', e))
   return c.redirect(back(to, done.length ? `Payment confirmed for ${ref}` : 'Error: this order can not be marked paid here'))
 })
 
@@ -481,6 +486,32 @@ admin.post('/delivery', async c => {
 })
 
 // ---- Customers (accounts). Passwords are never shown; customers reset their own. ----
+// ---- Bank account customers pay into. Changing it needs the admin password again: whoever controls this controls where money goes. ----
+admin.get('/bank', async c => {
+  const b = await getBank()
+  return c.html(page('Bank account', html`<p class="muted">Customers who choose <b>Pay by Transfer</b> see this account at checkout, then send their receipt on WhatsApp for you to verify.</p>
+    <form class="card" method="post" action="/admin/bank" onsubmit="return confirm('Change the account customers pay into?')">
+      <label for="bank_name">Bank name</label><input id="bank_name" name="bank_name" required maxlength="60" value="${b?.name ?? ''}" placeholder="e.g. Moniepoint MFB">
+      <div class="row"><div><label for="account_number">Account number</label><input id="account_number" name="account_number" required inputmode="numeric" pattern="[0-9 ]{10,13}" maxlength="13" value="${b?.account_number ?? ''}"></div>
+        <div style="grid-column:span 2"><label for="account_name">Account name</label><input id="account_name" name="account_name" required maxlength="100" value="${b?.account_name ?? ''}"></div></div>
+      <label for="confirm_password">Your admin password (to confirm)</label><input id="confirm_password" name="confirm_password" type="password" required autocomplete="current-password">
+      <button>Save bank account</button></form>
+    <p class="muted">Double-check the number: customers will send money to exactly this account. The change shows on the website within a minute, and the owner gets an email.</p>`, c.req.query('msg')))
+})
+admin.post('/bank', async c => {
+  const form = await c.req.parseBody()
+  if (await tooManyAttempts(`admin-bank|${clientIp(c)}`, 5, 15 * 60_000)) return c.redirect(back('/admin/bank', 'Error: too many attempts. Please wait 15 minutes.'))
+  if (!sameText(String(form.confirm_password ?? ''), adminPassword())) return c.redirect(back('/admin/bank', 'Error: your admin password is incorrect, so nothing was changed.'))
+  const parsed = parseBankForm(form)
+  if (!parsed.ok) return c.redirect(back('/admin/bank', `Error: ${parsed.error}`))
+  const old = await getBank(), v = parsed.value
+  await sql`insert into app_settings ${sql({ key: 'bank', value: JSON.stringify(v) })} on conflict (key) do update set value = excluded.value`
+  await notifyOwner('Bank account changed on Atmonsur Store', [`The account customers pay into was changed in admin.`, '',
+    `Before: ${old ? `${old.name}, ${old.account_number}, ${old.account_name}` : 'not set'}`, `Now: ${v.name}, ${v.account_number}, ${v.account_name}`, '',
+    'If you did not make this change, sign in to admin, put the right account back, and change the admin password in Vercel.'].join('\n')).catch(e => console.error('Bank change email failed', e))
+  return c.redirect(back('/admin/bank', `Saved: customers now pay into ${v.name} ${v.account_number}`))
+})
+
 admin.get('/customers', async c => {
   const rows = await sql`select c.id, c.name, c.email, c.phone, c.email_verified_at, c.created_at,
       count(o.id) filter (where o.status = 'paid')::int as paid_orders,

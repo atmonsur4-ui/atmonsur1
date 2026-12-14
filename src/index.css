@@ -310,3 +310,12 @@ a.overview-link:hover{border-color:var(--navy)}
 .bulk-whatsapp h2{margin:6px 0 10px}.bulk-whatsapp p{max-width:640px;line-height:1.6}.bulk-whatsapp>a{flex:none}
 @media(max-width:700px){.bulk-whatsapp{flex-direction:column;align-items:stretch;padding:22px 18px}}
 .wholesale-card .button{margin-top:4px}
+
+/* Pay by transfer: numbered steps (transfer, send receipt on WhatsApp, wait for verification) */
+.pay-steps{list-style:none;counter-reset:pay;display:grid;gap:16px;margin:18px 0;padding:0;text-align:left}
+.pay-steps>li{counter-increment:pay;position:relative;padding:4px 0 0 44px;line-height:1.55}
+.pay-steps>li::before{content:counter(pay);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800}
+.pay-steps>li>b{display:block}.pay-steps .transfer-box{margin-top:10px}.pay-steps .text-link{display:block;margin-top:8px}
+.whatsapp-btn{display:inline-flex;margin-top:10px;background:#1a9e55;color:#fff}.whatsapp-btn:hover{background:#148446;color:#fff}
+.pay-steps{grid-template-columns:minmax(0,1fr)}.pay-steps>li{min-width:0}.transfer-box dd{min-width:0;overflow-wrap:anywhere;flex-wrap:wrap}
+@media(max-width:600px){.pay-steps .transfer-box{margin-left:-44px}.pay-steps>li{padding-left:40px}}

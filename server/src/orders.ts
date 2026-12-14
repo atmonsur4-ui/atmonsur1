@@ -31,6 +31,17 @@ export async function settleOrder(tx: PalmPayOrder) {
   return { ...order, status: updated.length ? ('paid' as const) : order.status }
 }
 
+/** Emails the customer once the admin has checked their bank transfer and approved the payment. */
+export async function notifyCustomerPaid(order: NonNullable<Awaited<ReturnType<typeof getOrder>>>) {
+  const pickup = !order.address
+  const first = order.customer_name.split(' ')[0]
+  const line = `We’ve verified your bank transfer of ${naira(order.total_kobo)}. Your order is confirmed and we’ll contact you to arrange ${pickup ? 'your pickup' : 'delivery'}.`
+  const track = `${site()}/order?reference=${order.reference}`
+  await sendEmail(order.email, `Payment verified: your Atmonsur order ${order.reference} is confirmed`,
+    [`Hello ${first},`, '', line, '', `Track your order: ${track}`, '', 'Atmonsur Multiglobal Resources Ltd'].join('\n'),
+    emailHtml({ heading: 'Payment verified, order confirmed', paragraphs: [`Hello ${first},`, line], button: { label: 'Track your order', url: track }, note: `Order reference: ${order.reference}` }))
+}
+
 /** Emails the customer when their order leaves the store (or is ready to collect) and when it has arrived. */
 export async function notifyCustomerFulfilment(order: NonNullable<Awaited<ReturnType<typeof getOrder>>>, fulfilment: 'dispatched' | 'delivered') {
   const pickup = !order.address
