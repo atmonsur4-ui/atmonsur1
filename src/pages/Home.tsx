@@ -38,6 +38,7 @@ export function Home() {
         <div className="stock-float"><span className="pulse"></span><span><b>Fresh stock</b><small>Ready to dispatch</small></span></div>
       </div>
     </section>
+    <Ticker items={[...(catalogue?.categories.map(c => c.name) ?? []), ...priced.slice(0, 8).map(p => p.name), 'Pay by bank transfer', 'Free pickup in Epe', 'Wholesale welcome']} />
     <WholesaleStrip />
 
     <section className="section shell" id="categories" aria-labelledby="cat-h">
@@ -84,4 +85,11 @@ export function Home() {
       </div>
     </section>
   </>
+}
+
+/** Rolling strip under the hero; the list is drawn twice so the loop is seamless. */
+function Ticker({ items }: { items: string[] }) {
+  if (!items.length) return null
+  const row = (hidden?: boolean) => <ul aria-hidden={hidden || undefined}>{items.map((t, i) => <li key={i}>{t}</li>)}</ul>
+  return <div className="ticker" aria-label="What we stock"><div className="ticker-track">{row()}{row(true)}</div></div>
 }
