@@ -176,7 +176,7 @@ accounts.post('/password', signedIn, async c => {
 
 accounts.get('/orders', signedIn, async c => {
   c.header('Cache-Control', 'no-store')
-  const orders = await sql<OrderRow[]>`select * from orders where customer_id = ${c.get('customer').id} and status <> 'failed' order by created_at desc limit 100`
+  const orders = await sql<OrderRow[]>`select * from orders where customer_id = ${c.get('customer').id} and (status <> 'failed' or payment_method = 'transfer') order by created_at desc limit 100`
   const items = orders.length ? await sql<OrderItemRow[]>`select * from order_items where order_id in ${sql(orders.map(o => o.id))} order by id` : []
   return c.json({
     orders: orders.map(o => ({

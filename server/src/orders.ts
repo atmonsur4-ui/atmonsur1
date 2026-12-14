@@ -42,6 +42,17 @@ export async function notifyCustomerPaid(order: NonNullable<Awaited<ReturnType<t
     emailHtml({ heading: 'Payment verified, order confirmed', paragraphs: [`Hello ${first},`, line], button: { label: 'Track your order', url: track }, note: `Order reference: ${order.reference}` }))
 }
 
+/** Emails the customer when the admin declines their transfer (money not found, wrong amount, or a receipt that doesn't match). */
+export async function notifyCustomerDeclined(order: NonNullable<Awaited<ReturnType<typeof getOrder>>>, reason: string) {
+  const first = order.customer_name.split(' ')[0]
+  const line = `We couldn’t verify your bank transfer of ${naira(order.total_kobo)} for this order, so it has been cancelled.${reason ? ` Reason: ${reason}` : ''}`
+  const help = 'If you have paid, please message us on WhatsApp (0815 873 6211) with your receipt and order reference and we’ll check again.'
+  const track = `${site()}/order?reference=${order.reference}`
+  await sendEmail(order.email, `Payment not verified: Atmonsur order ${order.reference}`,
+    [`Hello ${first},`, '', line, '', help, '', `Your order: ${track}`, '', 'Atmonsur Multiglobal Resources Ltd'].join('\n'),
+    emailHtml({ heading: 'We couldn’t verify your payment', paragraphs: [`Hello ${first},`, line, help], button: { label: 'View your order', url: track }, note: `Order reference: ${order.reference}` }))
+}
+
 /** Emails the customer when their order leaves the store (or is ready to collect) and when it has arrived. */
 export async function notifyCustomerFulfilment(order: NonNullable<Awaited<ReturnType<typeof getOrder>>>, fulfilment: 'dispatched' | 'delivered') {
   const pickup = !order.address

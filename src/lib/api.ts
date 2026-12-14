@@ -33,7 +33,7 @@ export type AccountSummary = {
   last_order: { reference: string; status: string; payment_method: string; fulfilment: string; created_at: string; total_kobo: number } | null
 }
 export type PastOrder = {
-  reference: string; status: 'pending' | 'paid'; payment_method: 'palmpay' | 'transfer'; fulfilment: string; created_at: string; delivery: string; total_kobo: number
+  reference: string; status: 'pending' | 'paid' | 'failed'; payment_method: 'palmpay' | 'transfer'; fulfilment: string; created_at: string; delivery: string; total_kobo: number
   items: { product_id: number | null; name: string; pack: string; qty: number; line_total_kobo: number }[]
 }
 type WithAccount = { customer: Account }

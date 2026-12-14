@@ -8,7 +8,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { getBank, sql } from './db.ts'
 import { naira, notifyOwner } from './notify.ts'
 import { PLACEHOLDER_KOBO } from './pricing.ts'
-import { getOrder, notifyCustomerFulfilment, notifyCustomerPaid } from './orders.ts'
+import { getOrder, notifyCustomerDeclined, notifyCustomerFulfilment, notifyCustomerPaid } from './orders.ts'
 import { clientIp, tooManyAttempts } from './rateLimit.ts'
 import { imageType, MAX_IMAGE_BYTES, ownImage, parseBankForm, parseCategoryForm, parseProductForm, parseZoneForm, UPLOADED_IMAGE } from './validate.ts'
 
@@ -96,7 +96,7 @@ const STYLE = html`<style>
   input:focus,select:focus,textarea:focus{border-color:var(--navy2);outline:2px solid #c9d8ee}
   input[type=checkbox]{width:auto;margin-right:6px}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
   button{font:inherit;font-weight:700;background:var(--navy);color:#fff;border:0;border-radius:8px;padding:10px 18px;cursor:pointer;margin-top:14px}button:hover{background:var(--navy2)}
-  .button-orange{background:var(--orange)}.button-orange:hover{background:#a3470a}
+  .button-orange{background:var(--orange)}.button-orange:hover{background:#a3470a}.button-light{background:#fff;color:#a12b2b;border:1px solid #e6b4b4}.button-light:hover{background:#fdf0f0}.card.decline{margin-top:12px;background:#fffafa}
   .button-danger{background:#b42318}.button-danger:hover{background:#912018}.danger-zone{border-color:#f3c2bd}.danger-zone p{margin:6px 0 0}.cat-delete{margin-top:14px;padding-top:12px;border-top:1px solid #eef1f5}.cat-delete label{margin:0}.cat-delete button{margin:0}
   .notice{padding:11px 14px;border-radius:8px;margin-bottom:18px;background:#dff4e8;color:#13633f}.notice.error{background:#fde2e2;color:#9b1c1c}
   .filters{display:flex;gap:6px;flex-wrap:wrap}.filters a{padding:6px 12px;border-radius:16px;background:#fff;border:1px solid var(--line);text-decoration:none;color:var(--ink);font-size:14px}
@@ -117,7 +117,7 @@ const STYLE = html`<style>
   .photo-row{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}.photo-row>div{flex:1;min-width:220px}
   .photo-preview{width:140px;height:140px;object-fit:contain;border-radius:10px;background:#f4f6f8;border:1px solid var(--line)}
   details summary{cursor:pointer;margin-top:10px}
-  @media(max-width:700px){.stats{grid-template-columns:1fr 1fr;gap:10px}.stat{padding:14px}.stat b{font-size:22px}table,tbody,tr{display:block}thead{display:none}table{border:0;background:none}tbody tr{background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:10px;padding:4px 0}td,tbody th{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;border-bottom:1px solid #f1f3f6;padding:9px 12px;text-align:right;overflow-wrap:anywhere}tbody tr td:last-child{border-bottom:0}td[data-label]::before{content:attr(data-label);color:#5b6879;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;text-align:left;flex:none;max-width:45%}td:not([data-label]),td[data-label='']{justify-content:flex-start;text-align:left}td[data-label='']::before{display:none}tbody tr:has([colspan]){display:flex;justify-content:space-between;align-items:center}tbody tr:has([colspan])>*{border:0;display:block}td .inline,td form{justify-content:flex-end}main{padding:20px 14px 48px}.brand small{display:none}
+  @media(max-width:700px){.stats{grid-template-columns:1fr 1fr;gap:10px}.stat{padding:14px}.stat b{font-size:22px}table,tbody,tr{display:block}thead{display:none}table{border:0;background:none}tbody tr{background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:10px;padding:4px 0}td,tbody th{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;border-bottom:1px solid #f1f3f6;padding:9px 12px;text-align:right;overflow-wrap:anywhere}tbody tr td:last-child{border-bottom:0}td[data-label]::before{content:attr(data-label);color:#5b6879;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;text-align:left;flex:none;max-width:45%}td:not([data-label]),td[data-label='']{justify-content:flex-start;text-align:left}td[data-label='']::before{display:none}tbody tr:has([colspan]){display:flex;justify-content:space-between;align-items:center}tbody tr:has([colspan])>*{border:0;display:block}td .inline,td form{justify-content:flex-end}td:has(form){flex-wrap:wrap;justify-content:flex-start;text-align:left;gap:8px 10px}td button{white-space:nowrap}h1{overflow-wrap:anywhere}main{padding:20px 14px 48px}.brand small{display:none}
     .top-inner{padding:8px 14px 0;gap:6px 10px;min-height:0}.brand{margin-right:auto}.top-actions{gap:12px}.top-actions button{padding:5px 11px}
     nav.admin-nav{order:3;flex:0 0 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:2px 14px 10px}
     nav.admin-nav::-webkit-scrollbar{display:none}nav.admin-nav a{white-space:nowrap;flex:none;padding:7px 12px}}
@@ -208,7 +208,9 @@ admin.get('/', async c => {
     ${section('1. Verify these payments', 'Customers send their transfer receipt on WhatsApp. Check your bank for the exact amount and reference (a receipt alone can be faked), then approve. The customer gets an email that their order is confirmed.', awaiting,
       o => html`${who(o)}<td><b>${naira(o.total_kobo)}</b><br><span class="muted">Ref ${o.reference}</span>
         <form class="inline" method="post" action="/admin/orders/${o.reference}/paid" data-confirm="Only confirm if ${naira(o.total_kobo)} with reference ${o.reference} is in your bank. Confirm payment?" onsubmit="return confirm(this.dataset.confirm)">
-        <input type="hidden" name="return" value="/admin"><button class="button-orange">Approve payment</button></form></td>`, 'No transfers to check.')}
+        <input type="hidden" name="return" value="/admin"><button class="button-orange">Approve payment</button></form>
+        <form class="inline" method="post" action="/admin/orders/${o.reference}/decline" onsubmit="return confirm('Decline this payment? The order is cancelled and the customer is emailed. To give a reason, open the order instead.')">
+        <input type="hidden" name="return" value="/admin"><button class="button-light">Decline</button></form></td>`, 'No transfers to check.')}
     ${section('2. Pack and send', 'These are paid. Pack them, then press the button when the order leaves (or is ready to collect). The customer gets an email.', toPack,
       o => html`${who(o)}<td>${act(o, 'dispatched', o.address ? 'Sent out' : 'Ready for pickup')}</td>`, 'Nothing to pack right now.')}
     ${section('3. On the way', 'Press the button once the customer has the goods.', onTheWay,
@@ -224,9 +226,9 @@ admin.get('/orders', async c => {
     : status === 'open' ? await sql`select * from orders where status = 'paid' and fulfilment in ('new', 'dispatched') order by created_at desc limit 200`
     : status === 'awaiting' ? await sql`select * from orders where payment_method = 'transfer' and status = 'pending' and fulfilment <> 'cancelled' order by created_at desc limit 200`
     : await sql`select * from orders where status = ${status} order by created_at desc limit 200`
-  const payLabel = (o: Record<string, any>) => (o.status === 'pending' && o.payment_method === 'transfer' ? 'awaiting verification' : o.status)
+  const payLabel = (o: Record<string, any>) => (o.status === 'pending' && o.payment_method === 'transfer' ? 'awaiting verification' : o.status === 'failed' && o.payment_method === 'transfer' ? 'declined' : o.status)
   return c.html(page('Orders', html`
-    <p class="filters">Show: ${[['open', 'To fulfil'], ['awaiting', 'Awaiting verification'], ['paid', 'Paid'], ['pending', 'Unpaid'], ['failed', 'Failed'], ['all', 'All']].map(([s, label]) => html`<a href="?status=${s}" ${s === status ? html`aria-current="page" style="font-weight:700"` : ''}>${label}</a>`)}</p>
+    <p class="filters">Show: ${[['open', 'To fulfil'], ['awaiting', 'Awaiting verification'], ['paid', 'Paid'], ['pending', 'Unpaid'], ['failed', 'Declined / failed'], ['all', 'All']].map(([s, label]) => html`<a href="?status=${s}" ${s === status ? html`aria-current="page" style="font-weight:700"` : ''}>${label}</a>`)}</p>
     <p class="muted">Customers always pay <b>before</b> delivery. <b>To fulfil</b> lists paid orders to deliver or hand over. <b>Awaiting verification</b> lists orders whose transfer you haven't approved yet: when the customer sends their receipt on WhatsApp, check your bank for the amount and order reference, then open the order and press <i>Approve payment</i>. Don't release goods before that.</p>
     <table><thead><tr><th>Date</th><th>Reference</th><th>Customer</th><th>Delivery</th><th>Total</th><th>Payment</th><th>Fulfilment</th></tr></thead><tbody>
     ${orders.length ? orders.map(o => html`<tr><td>${when(o.created_at)}</td><td><a href="/admin/orders/${o.reference}">${o.reference}</a></td><td>${o.customer_name}<br><span class="muted">${o.phone}</span></td><td>${o.delivery_zone_name}</td><td>${naira(o.total_kobo)}</td><td><span class="pill ${o.status}">${payLabel(o)}</span></td><td><span class="pill ${o.fulfilment}">${o.fulfilment}</span></td></tr>`) : html`<tr><td colspan="7" class="muted">No orders here yet.</td></tr>`}
@@ -237,9 +239,14 @@ admin.get('/orders/:reference', async c => {
   const o = await getOrder(c.req.param('reference'))
   if (!o) return c.html(page('Order not found', html`<a href="/admin/orders">Back to orders</a>`), 404)
   return c.html(page(`Order ${o.reference}`, html`
-    <div class="card"><p><span class="pill ${o.status}">Payment: ${o.status === 'pending' && o.payment_method === 'transfer' ? 'awaiting verification (not paid yet)' : o.status}</span>
+    <div class="card"><p><span class="pill ${o.status}">Payment: ${o.status === 'pending' && o.payment_method === 'transfer' ? 'awaiting verification (not paid yet)' : o.status === 'failed' && o.payment_method === 'transfer' ? 'declined' : o.status}</span>
       ${o.paid_at ? html`<span class="muted">paid ${when(o.paid_at)} · ${o.payment_method === 'transfer' ? 'bank transfer confirmed' : html`PalmPay order ${o.payment_reference}`}</span>` : ''}</p>
-      ${o.payment_method === 'transfer' && o.status === 'pending' ? html`<p class="muted">The customer was asked to transfer <b>${naira(o.total_kobo)}</b> with <b>${o.reference}</b> as the description. They'll send their receipt on WhatsApp. Only approve once the money is in your account: check your bank, not just the receipt.</p><form method="post" action="/admin/orders/${o.reference}/paid" class="inline" data-confirm="Only approve if ${naira(o.total_kobo)} with reference ${o.reference} is in your bank. Approve payment?" onsubmit="return confirm(this.dataset.confirm)"><button>Approve payment (${naira(o.total_kobo)} received)</button></form>` : ''}
+      ${o.payment_method === 'transfer' && o.status === 'pending' ? html`<p class="muted">The customer was asked to transfer <b>${naira(o.total_kobo)}</b> with <b>${o.reference}</b> as the description. They'll send their receipt on WhatsApp. Only approve once the money is in your account: check your bank, not just the receipt.</p><form method="post" action="/admin/orders/${o.reference}/paid" class="inline" data-confirm="Only approve if ${naira(o.total_kobo)} with reference ${o.reference} is in your bank. Approve payment?" onsubmit="return confirm(this.dataset.confirm)"><button>Approve payment (${naira(o.total_kobo)} received)</button></form>
+      <form method="post" action="/admin/orders/${o.reference}/decline" class="card decline" onsubmit="return confirm('Decline this payment? The order is cancelled and the customer is emailed.')">
+        <label for="reason">Decline payment: reason for the customer (optional)</label><input id="reason" name="reason" maxlength="300" placeholder="e.g. No transfer with this reference reached our account">
+        <button class="button-light">Decline payment</button></form>` : ''}
+      ${o.payment_method === 'transfer' && o.status === 'failed' ? html`<p class="muted">You declined this payment and the order was cancelled. If the money arrives later, you can still approve it, which re-opens the order.</p>
+      <form method="post" action="/admin/orders/${o.reference}/paid" class="inline" data-confirm="Only approve if ${naira(o.total_kobo)} with reference ${o.reference} is in your bank. Approve and re-open this order?" onsubmit="return confirm(this.dataset.confirm)"><button>Approve payment anyway (${naira(o.total_kobo)} received)</button></form>` : ''}
     <p><b>${o.customer_name}</b> <span class="pill">${o.customer_id ? 'account' : 'guest'}</span><br><a href="tel:${o.phone}">${o.phone}</a> · <a href="mailto:${o.email}">${o.email}</a></p>
     <p><b>${o.delivery_zone_name}</b>${o.address ? html`<br>${o.address}, ${o.city}` : ''}</p>${o.notes ? html`<p><b>Notes:</b> ${o.notes}</p>` : ''}
     <p class="muted">Placed ${when(o.created_at)}</p></div>
@@ -258,10 +265,22 @@ admin.post('/orders/:reference/paid', async c => {
   const ref = c.req.param('reference')
   const form = await c.req.parseBody()
   const to = form.return ? safeNext(form.return) : `/admin/orders/${ref}`
-  const done = await sql`update orders set status = 'paid', paid_at = now()
-    where reference = ${ref} and payment_method = 'transfer' and status = 'pending' returning id`
+  // Also allowed after a decline, in case the money arrives late; that re-opens the cancelled order.
+  const done = await sql`update orders set status = 'paid', paid_at = now(), fulfilment = case when status = 'failed' then 'new' else fulfilment end
+    where reference = ${ref} and payment_method = 'transfer' and status in ('pending', 'failed') returning id`
   if (done.length) await notifyCustomerPaid((await getOrder(ref))!).catch(e => console.error('Payment email failed', e))
   return c.redirect(back(to, done.length ? `Payment confirmed for ${ref}` : 'Error: this order can not be marked paid here'))
+})
+
+admin.post('/orders/:reference/decline', async c => {
+  const ref = c.req.param('reference')
+  const form = await c.req.parseBody()
+  const to = form.return ? safeNext(form.return) : `/admin/orders/${ref}`
+  const reason = String(form.reason ?? '').trim().slice(0, 300)
+  const done = await sql`update orders set status = 'failed', fulfilment = 'cancelled'
+    where reference = ${ref} and payment_method = 'transfer' and status = 'pending' returning id`
+  if (done.length) await notifyCustomerDeclined((await getOrder(ref))!, reason).catch(e => console.error('Decline email failed', e))
+  return c.redirect(back(to, done.length ? `Payment declined for ${ref}. The customer has been emailed.` : 'Error: only payments awaiting verification can be declined'))
 })
 
 admin.post('/orders/:reference/fulfilment', async c => {

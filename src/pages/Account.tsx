@@ -296,6 +296,7 @@ function Settings() {
 
 const statusLabel: Record<string, string> = { new: 'Paid · preparing', dispatched: 'On its way', delivered: 'Delivered', cancelled: 'Cancelled' }
 const orderLabel = (o: PastOrder) => o.status === 'paid' ? statusLabel[o.fulfilment] ?? o.fulfilment
+  : o.status === 'failed' && o.payment_method === 'transfer' ? 'Payment declined'
   : o.fulfilment === 'cancelled' ? 'Cancelled'
   : o.payment_method === 'transfer' ? 'Awaiting payment' : 'Not paid'
 

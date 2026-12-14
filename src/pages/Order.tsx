@@ -34,6 +34,7 @@ export function Order() {
   const paid = order.status === 'paid'
   const pickup = order.delivery.toLowerCase().includes('pick')
   const awaitingTransfer = order.payment_method === 'transfer' && order.status === 'pending'
+  const declined = order.payment_method === 'transfer' && order.status === 'failed'
   return <section className="section shell order-page">
     <div className={`order-banner ${paid ? 'paid' : 'unpaid'}`} role="status">
       {awaitingTransfer ? <><h1>Thank you, {order.first_name}! Now pay by transfer.</h1>
@@ -49,6 +50,11 @@ export function Order() {
         <p>{order.fulfilment === 'delivered' ? (order.pickup ? 'You’ve collected your order. Thank you for shopping with us!' : 'Your order has been delivered. Thank you for shopping with us!')
           : order.fulfilment === 'dispatched' ? (order.pickup ? 'Your order is packed and ready. Collect it from our store on Iraye Road, opposite Epe Grammar School.' : 'Your order is on its way to you. Please keep your phone on so our driver can reach you.')
           : order.payment_method === 'transfer' ? `Your payment has been verified. We’ll contact you to arrange ${pickup ? 'your pickup' : 'delivery'}.` : `We’ve received your payment and will call you to arrange ${pickup ? 'your pickup' : 'delivery'}.`}</p></>
+        : declined ? <><h1>We couldn’t verify your payment</h1>
+          <p>We couldn’t find your transfer of <b>{formatKobo(order.total_kobo)}</b> for this order, so it has been cancelled. We’ve emailed you the details.</p>
+          <p>If you have paid, send us your receipt and order reference on WhatsApp and we’ll check again.</p>
+          <div className="hero-ctas"><a className="button whatsapp-btn" target="_blank" rel="noopener" href={whatsappLink(`Hello Atmonsur, my payment for order ${order.reference} (${formatKobo(order.total_kobo)}) was declined, but I have paid. Here is my receipt:`)}>Message us on WhatsApp</a>
+            <Link to="/shop" className="button secondary">Back to the shop</Link></div></>
         : <><h1>{order.status === 'failed' ? 'Payment could not be started' : 'We haven’t received your payment yet'}</h1>
           <p>Your cart has been kept. If you’ve just paid, wait a moment and check again.</p>
           <div className="hero-ctas"><button className="button primary" onClick={() => setChecks(c => c + 1)}>Check again</button><Link to="/checkout" className="button secondary">Back to checkout</Link></div></>}
