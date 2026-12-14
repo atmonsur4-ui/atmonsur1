@@ -2,26 +2,6 @@
 
 Online store for Atmonsur Multiglobal Resources Ltd: retail and wholesale ordering, online payment with PalmPay, and a password-protected admin area for orders, products, delivery fees and enquiries.
 
-## How it fits together
-
-| Part | What it is |
-|---|---|
-| Website (`src/`) | React + Vite + Tailwind. Built into `dist/` by `npm run build`. |
-| Server (`server/src/`) | One small Node.js server ([Hono](https://hono.dev)). It serves the website, the `/api` the website uses, PalmPay payment notifications and the `/admin` pages. |
-| Database | PostgreSQL. Tables are created automatically on first start, with starter products. |
-| Payments | Customers always **pay before delivery**. **Until PalmPay is set up:** they pay by **bank transfer** to your account (details shown after ordering); you confirm the money arrived and mark the order paid in admin before releasing goods. **Once the PalmPay keys are added:** they pay online on [PalmPay Checkout](https://docs.palmpay.com/en/pay-ins-palmpay-checkout-instruction). It switches automatically. |
-| Product pages | Each product has its own page at `/product/<number>-<name>`, with its price, bulk price, a quantity picker, a description, delivery options and related products. Shared links show the product's name, description and photo in WhatsApp, Facebook and Google. |
-| Bulk & wholesale | `/wholesale`: everything is sold by the carton or pack. **Bulk buyer prices** apply automatically from each product's minimum (5–77 for drinks), in a table where customers pick quantities. **Wholesale** by pallet (1–3) or truck (half/full) is by quotation: customers send a request form that lands in Enquiries and your email. |
-| Customer accounts | Optional; guests can still check out (checkout asks *guest or sign in* first). Accounts have an **Overview** (orders, total spent, latest order), **Orders** (status, view, order again), **Addresses** (up to 10, one default, picked at checkout; new checkout addresses are saved), **Favourites** (♥ on products) and **Settings** (details, password, sign out everywhere, delete account). |
-| Emails | [Resend](https://resend.com) emails you each paid order and enquiry, and sends customers their email-confirmation and password-reset links. |
-
-**Hosting:** the site needs its server running, not just the website files. Two tested setups:
-- **Vercel** (see *Deploying on Vercel* below): the website on Vercel's CDN and the server as one Vercel Function, using `vercel.json` and `npm run build:vercel`.
-- **[Render](https://render.com)** web service, using `render.yaml`. Use the Starter plan (about $7/month) for a live store: the free plan sleeps after 15 minutes idle.
-
-Either way, use [Neon](https://neon.tech) (free tier) for PostgreSQL.
-
-How a purchase works: the customer fills the cart → checkout picks a delivery option → the server re-prices everything from the database and creates a *pending* order → PalmPay's checkout page → back to `/order`. The order is marked *paid* only when PalmPay confirms it (a signed payment notification, or a direct status check with PalmPay), with status *success* and exactly the right amount.
 
 ## Go live: step by step
 
@@ -46,13 +26,6 @@ How a purchase works: the customer fills the cart → checkout picks a delivery 
 8. **Tell Google about the site:** add it in [Google Search Console](https://search.google.com/search-console) and submit `https://<your-site>/sitemap.xml`. That file lists every product and updates itself.
 9. **Before launch, review** the privacy policy and terms text in `src/pages/Legal.tsx`. They're a plain-language starting point, not legal advice.
 
-## Paying before delivery (until PalmPay is live)
-
-Until `PALMPAY_APP_ID` and `PALMPAY_PRIVATE_KEY` are set, customers pay by **bank transfer before delivery**:
-- Set `BANK_NAME`, `BANK_ACCOUNT_NUMBER` and `BANK_ACCOUNT_NAME` (Vercel → Settings → Environment Variables, then redeploy). After placing an order the customer sees these details, the exact amount and their order reference (to use as the transfer description), with copy buttons. If they aren't set, the customer is told you'll call them with the details.
-- Checkout shows **Place order**. You get an email for each order ("New order … (awaiting transfer)") if email is set up.
-- In admin, these orders sit under **Awaiting transfer** (and on the dashboard). **Check your bank for the order reference, then open the order and press *Mark as paid*.** Only then does it move to **To fulfil**. Never release goods for an order that isn't marked paid.
-- When your PalmPay account is approved, add the PalmPay variables and redeploy: new orders are then paid online at checkout.
 
 ## Deploying on Vercel
 
